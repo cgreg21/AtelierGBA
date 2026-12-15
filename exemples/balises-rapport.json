@@ -1,0 +1,25 @@
+{
+  "edi": "2.0.0-alpha.1",
+  "fichier": "balises.gba",
+  "version": "1.0.0",
+  "octets": 245724,
+  "sha256": "3167cc9d223bed4cb89310830dfc04227c20bcd2ac597943b66c135ad5b68873",
+  "scenes": {
+    "village": {
+      "sprites_estimes": 56,
+      "vram_sprites_estimee": 640
+    },
+    "foret": {
+      "sprites_estimes": 48,
+      "vram_sprites_estimee": 768
+    },
+    "ruines": {
+      "sprites_estimes": 46,
+      "vram_sprites_estimee": 640
+    },
+    "victoire": {
+      "sprites_estimes": 24,
+      "vram_sprites_estimee": 256
+    }
+  }
+}

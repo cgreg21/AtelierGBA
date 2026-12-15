@@ -1,0 +1,10 @@
+[package]
+name = "atelier-plugin"
+version = "0.1.0"
+edition = "2021"
+description = "Bibliothèque pour écrire des plugins Rust natifs pour Atelier GBA"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.10.3" }
+serde_json = { version = "1", features = ["preserve_order"] }

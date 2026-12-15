@@ -1,0 +1,11 @@
+[package]
+name = "inutilises"
+version = "0.1.0"
+edition = "2021"
+description = "Plugin d’exemple : liste les sprites inutilisés et permet de les supprimer"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+atelier-plugin = { path = "../../../plugin" }

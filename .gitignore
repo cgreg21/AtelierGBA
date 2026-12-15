@@ -1,0 +1,40 @@
+# Caches et journaux locaux
+/target/
+__pycache__/
+*.pyc
+*.log
+
+# Disposition et préférences locales
+.atelier-apparence
+.atelier-disposition.json
+projet.precedent.json
+projet.json.*.tmp
+
+# Sorties générées par Atelier GBA
+/.atelier-*/
+/jeu/
+/essai/
+/diagnostic/
+/distribution/
+/projets/*/.atelier-*/
+/projets/*/jeu/
+/projets/*/essai/
+/projets/*/diagnostic/
+/projets/*/distribution/
+/tests/orbite-reference/jeu/
+
+# Copies de travail automatiques
+projet.secours.*.json
+projet.secours.*.json.*.tmp
+
+# Dépendances installées (install-linux.sh clone Butano à la révision épinglée)
+/vendor/
+
+# Archives de distribution générées
+/dist/
+
+# Secrets et environnement local
+.env
+.env.*
+*.pem
+*.key

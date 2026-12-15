@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+if [ ! -x target/debug/atelier-gba ]; then
+    cargo build --locked
+fi
+exec ./target/debug/atelier-gba "$@"

@@ -1,0 +1,22 @@
+window.atelier-glass {
+    background: alpha(@theme_bg_color, 0.79);
+    /* backdrop */
+}
+window.atelier-glass headerbar.titlebar {
+    background: alpha(@theme_bg_color, 0.24);
+}
+window.atelier-glass .dock, window.atelier-glass notebook.dock-tabs,
+window.atelier-glass notebook.dock-tabs > stack {
+    background: transparent;
+}
+window.atelier-glass .dock-head, window.atelier-glass .rail,
+window.atelier-glass .footer, window.atelier-glass notebook > header {
+    background: alpha(@theme_base_color, 0.26);
+}
+window.atelier-glass .editor, window.atelier-glass textview,
+window.atelier-glass textview text {
+    background: @theme_base_color;
+}
+window.atelier-glass textview.log, window.atelier-glass textview.log text {
+    background: alpha(@theme_base_color, 0.32);
+}

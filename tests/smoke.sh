@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+export GDK_BACKEND=x11 GSK_RENDERER=cairo ATELIER_TEST=1
+target/debug/atelier-gba &
+pid=$!
+sleep 2
+mkdir -p docs/apercus
+import -window root docs/apercus/apercu-rust.png
+wait "$pid"
+magick docs/apercus/apercu-rust.png -resize 800 /tmp/atelier-rust.png

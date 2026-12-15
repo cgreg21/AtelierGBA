@@ -1,0 +1,17 @@
+[package]
+name="atelier-gba"
+version="2.0.0-alpha.1"
+edition="2021"
+[dependencies]
+gtk={package="gtk4", version="0.10.3"}
+sourceview5="0.10"
+serde={version="1",features=["derive"]}
+serde_json={version="1",features=["preserve_order"]}
+libloading="0.8"
+png="0.18.1"
+atelier-plugin={path="plugin"}
+[workspace]
+members=["plugin","exemples/plugins/inutilises"]
+exclude=["plugins"]
+[profile.dev]
+debug=0
