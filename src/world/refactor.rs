@@ -1,26 +1,6 @@
+use crate::services::refactor_preview::*;
 use super::*;
 
-fn preview(changes: &refs::Changes) -> String {
-    let mut lines = vec![];
-    for c in changes {
-        for (i, (a, b)) in c.before.lines().zip(c.after.lines()).enumerate() {
-            if a != b {
-                lines.push(format!(
-                    "{}.gbs · ligne {}\n− {}\n+ {}",
-                    c.name,
-                    i + 1,
-                    a.trim(),
-                    b.trim()
-                ));
-            }
-        }
-    }
-    if lines.is_empty() {
-        "Aucune référence à modifier dans les scripts attachés.".into()
-    } else {
-        lines.join("\n\n")
-    }
-}
 impl World {
     pub(super) fn revise(self: &Rc<Self>, name: &str, replacement: Option<Value>, delete: bool) {
         let Some(window) = self.tree.root().and_downcast::<gtk::Window>() else {

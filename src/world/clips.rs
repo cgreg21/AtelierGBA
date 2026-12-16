@@ -1,3 +1,4 @@
+use crate::services::clip_time::*;
 // Animation panel: a timeline of the selected node's clips, docked beside the inspector.
 use super::*;
 use animation::Edit;
@@ -15,7 +16,6 @@ pub(super) struct Timeline {
     last: Cell<i64>,
 }
 /// GBA refresh rate: 16.78 MHz / 280 896 cycles per frame.
-const GBA_HZ: f64 = 16_777_216. / 280_896.;
 const ANIMATED: [&str; 5] = [
     "Player2D",
     "ActionHero2D",
@@ -49,9 +49,6 @@ fn paint(c: &gtk::cairo::Context, p: &Value, asset: &str, x: f64, y: f64, scale:
         );
         let _ = c.fill();
     }
-}
-fn seconds(frames: usize) -> String {
-    format!("{:.2} s", frames as f64 / GBA_HZ).replace('.', ",")
 }
 
 mod composer;

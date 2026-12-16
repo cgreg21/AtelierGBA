@@ -19,12 +19,12 @@ use super::*;
 use crate::hierarchy::{self, Place};
 use scene::{order, text};
 use std::collections::{HashMap, HashSet};
-struct Hit {
-    name: String,
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
+pub(crate) struct Hit {
+    pub(crate) name: String,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) w: f64,
+    pub(crate) h: f64,
 }
 fn pick(hits: &[Hit], x: f64, y: f64) -> Option<&str> {
     hits.iter()
@@ -32,7 +32,7 @@ fn pick(hits: &[Hit], x: f64, y: f64) -> Option<&str> {
         .find(|h| (x - h.x).abs() <= h.w && (y - h.y).abs() <= h.h)
         .map(|h| h.name.as_str())
 }
-fn snap(v: f64, step: i64) -> i64 {
+pub(crate) fn snap(v: f64, step: i64) -> i64 {
     (v / step as f64).round() as i64 * step
 }
 fn duplicate(nodes: &Value, root: &str) -> Result<(Value, String), String> {
@@ -174,7 +174,7 @@ fn combo(names: impl IntoIterator<Item = String>, current: &str) -> gtk::ComboBo
     b.set_active_id(Some(current));
     b
 }
-fn ancestors<'a>(nodes: &'a Value, n: &'a str) -> Vec<&'a str> {
+pub(crate) fn ancestors<'a>(nodes: &'a Value, n: &'a str) -> Vec<&'a str> {
     let mut list = vec![];
     let mut next = text(&nodes[n], "parent");
     while !next.is_empty() {
