@@ -82,12 +82,12 @@ impl Ui {
         import.set_tooltip_text(Some("Remplacer le morceau par un module MOD, S3M, XM ou IT"));
         let ui = self.clone();
         import.connect_clicked(move |b| ui.import_module(b));
-        bar.append(&import);
+        advanced.append(&import);
         let export = gtk::Button::with_label("Exporter .xm…");
         let ui = self.clone();
         let n = name.to_owned();
         export.connect_clicked(move |b| ui.export_xm(b, &n));
-        bar.append(&export);
+        advanced.append(&export);
         page.append(&bar);
         page.append(&second);
         let help = label("Clic : poser ou retirer une note · Glisser une note : la déplacer · Bord droit : l’étirer · Espace : jouer · Ctrl+Z : annuler", "hint");
