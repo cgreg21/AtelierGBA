@@ -1,4 +1,6 @@
-use super::*;
+use crate::sprites::*;
+use serde_json::Value;
+use std::collections::BTreeSet;
 /// Contrôles d’un nœud : toutes ses images ont la même taille, une
 /// particule tient dans un sprite matériel, une tuile mesure 16 × 16.
 pub fn check_node(p: &Value, n: &str, v: &Value) -> Result<(), String> {

@@ -1,4 +1,4 @@
-pub mod tileset;
+pub use crate::services::tileset;
 
 mod clips;
 mod create;

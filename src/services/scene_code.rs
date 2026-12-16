@@ -1,5 +1,6 @@
-use super::*;
-pub(super) fn generate_parts(p: &Value, debug: bool) -> Result<String, String> {
+use crate::scene::*;
+use serde_json::Value;
+pub(crate) fn generate_parts(p: &Value, debug: bool) -> Result<String, String> {
     validate(p)?;
     crate::script::saved(p)?;
     crate::project::actions(p)?;
