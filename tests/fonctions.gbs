@@ -1,0 +1,44 @@
+extends Node2D
+signal pret
+var image = 0
+var etapes = 0
+
+func fact(n: int) -> int:
+    if n <= 1:
+        return 1
+    return n * fact(n - 1)
+
+func fib(n: int) -> int:
+    if n < 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+func sans_fin(n: int) -> int:
+    return sans_fin(n + 1) + 1
+
+func soin(vie: int, bonus: int = 2, double := false) -> int:
+    var v = vie + bonus
+    return v * 2 if double else v
+
+func _process(delta):
+    image += 1
+    if image == 40:
+        pret.emit()
+
+func _ready():
+    Save.set(0, fact(6))
+    Save.set(1, fib(10))
+    Save.set(2, sans_fin(0))
+    Save.set(3, soin(3))
+    Save.set(4, soin(3, 4))
+    Save.set(5, soin(3, 4, true))
+    var debut = 7
+    await get_tree().process_frame
+    etapes += 1
+    Save.set(6, debut + etapes)
+    await get_tree().create_timer(0.5).timeout
+    Save.set(7, image)
+    print("etape", image)
+    await pret
+    Save.set(8, image)
+    Save.checkpoint()

@@ -1,0 +1,46 @@
+extends Node2D
+signal valeurs(a, b, c, d)
+signal autre(a)
+var image = 0
+var appels = 0
+var autres = 0
+
+func _ready():
+    valeurs.emit(3, 4, 5, 6)
+    autre.emit(9)
+
+func _process(delta):
+    image += 1
+    if image == 3:
+        valeurs.emit(90, 90, 90, 90)
+        autre.emit(90)
+    if image == 20:
+        valeurs.emit(7, 8, 9, 10)
+        autre.emit(11)
+    if image == 40:
+        Save.set(8, appels)
+        Save.set(9, autres)
+        Save.checkpoint()
+
+func _on_World_valeurs(a, b, c, d):
+    appels += 1
+    var debut = a + 1
+    await get_tree().process_frame
+    Save.set(0, Save.get(0) + debut)
+    Save.set(1, Save.get(1) + b)
+    attendre(c)
+    Save.set(2, Save.get(2) + c)
+    Save.set(3, Save.get(3) + d)
+    var fin = b + 2
+    await get_tree().process_frame
+    Save.set(4, Save.get(4) + fin)
+    print("parametre", a)
+
+func _on_World_autre(a):
+    autres += 1
+    attendre(a)
+    Save.set(5, Save.get(5) + a)
+
+func attendre(n):
+    await get_tree().create_timer(0.1).timeout
+    Save.set(6, Save.get(6) + n)

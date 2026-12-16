@@ -68,26 +68,23 @@ impl World {
         );
         let w = self.clone();
         let old = name.to_owned();
-        let calculate = Rc::new(
-            move |new: &str| -> Result<(Value, refs::Changes, String), String> {
-                let data = w.st.data.borrow();
-                let nodes = &data["scene"][&w.name];
-                let next = match &replacement {
-                    Some(v) => v.clone(),
-                    None => refs::rename(nodes, &old, new)?,
-                };
-                let edits =
-                    refs::plan(&data, &w.name, &next, rename.then_some((old.as_str(), new)))?;
-                let active = if delete {
-                    text(&nodes[&old], "parent")
-                } else if rename {
-                    new
-                } else {
-                    &old
-                };
-                Ok((next, edits, active.to_string()))
-            },
-        );
+        let calculate = Rc::new(move |new: &str| -> Result<(Value, refs::Changes, String), String> {
+            let data = w.st.data.borrow();
+            let nodes = &data["scene"][&w.name];
+            let next = match &replacement {
+                Some(v) => v.clone(),
+                None => refs::rename(nodes, &old, new)?,
+            };
+            let edits = refs::plan(&data, &w.name, &next, rename.then_some((old.as_str(), new)))?;
+            let active = if delete {
+                text(&nodes[&old], "parent")
+            } else if rename {
+                new
+            } else {
+                &old
+            };
+            Ok((next, edits, active.to_string()))
+        });
         let check = calculate.clone();
         let update = move |e: &gtk::Entry| match check(e.text().as_str()) {
             Ok((_, changes, _)) => {

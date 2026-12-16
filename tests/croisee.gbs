@@ -1,0 +1,61 @@
+extends Node2D
+var compte = 0
+
+func _ready():
+    Save.set(0, 1 if est_pair(10) else 0)
+    Save.set(1, 1 if est_pair(7) else 0)
+    Save.set(2, hofstadter_f(9) * 10 + hofstadter_m(9))
+    noter(3)
+    Save.set(3, compte)
+    Save.set(4, sans_fin(1))
+    Save.set(5, ok(nom_de(2), "deux"))
+    Save.set(6, total(5))
+    Save.checkpoint()
+
+func est_pair(n: int) -> bool:
+    if n == 0:
+        return true
+    return est_impair(n - 1)
+
+func est_impair(n: int) -> bool:
+    if n == 0:
+        return false
+    return est_pair(n - 1)
+
+func hofstadter_f(n: int) -> int:
+    if n == 0:
+        return 1
+    return n - hofstadter_m(hofstadter_f(n - 1))
+
+func hofstadter_m(n: int) -> int:
+    if n == 0:
+        return 0
+    return n - hofstadter_f(hofstadter_m(n - 1))
+
+func noter(n):
+    compte += n
+    if n > 0:
+        noter_encore(n - 1)
+
+func noter_encore(n):
+    noter(n)
+
+func sans_fin(n: int) -> int:
+    return autre_fin(n + 1)
+
+func autre_fin(n: int) -> int:
+    return sans_fin(n + 1)
+
+func ok(a: String, b: String) -> int:
+    return 1 if a == b else 0
+
+func nom_de(n: int, prefixe: String = "") -> String:
+    match n:
+        2:
+            return prefixe + "deux"
+    return "?"
+
+func total(n: int) -> int:
+    if n <= 0:
+        return 0
+    return n + total(n - 1)

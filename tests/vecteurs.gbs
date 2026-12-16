@@ -1,0 +1,60 @@
+extends Node2D
+var vitesse := Vector2(3, 4)
+var noms: Array[String] = ["ARI", "BOB"]
+var points: Array[Vector2] = [Vector2.ZERO]
+var stats = {"vie": 3, "or": 10}
+var image = 0
+var depart: Vector2
+
+func milieu(a: Vector2, b: Vector2) -> Vector2:
+    return (a + b) / 2
+
+func _ready():
+    Save.set(0, vitesse.length())
+    var n = vitesse.normalized()
+    Save.set(1, round(n.x * 10) * 10 + round(n.length()))
+    Save.set(2, Vector2(0, 0).distance_to(Vector2(300, 400)))
+    var m = milieu(Vector2(2, 4), Vector2(6, 8))
+    Save.set(3, m.x * 10 + m.y)
+    vitesse.x = 10
+    vitesse *= 2
+    Save.set(4, vitesse.x + vitesse.y)
+    Save.set(5, 1 if -Vector2.UP == Vector2.DOWN and Vector2(1, 2) != Vector2.ONE else 0)
+    position = Vector2(10, 20)
+    position += Vector2(5, 5)
+    Save.set(6, position.x * 10 + position.y)
+    depart = $Hero.global_position
+    Save.set(7, depart.y)
+    $Hero.position = Vector2.ZERO
+    Save.set(8, $Hero.global_position.x)
+    noms.append("CLE")
+    var total = ""
+    for nom in noms:
+        total += nom
+    Save.set(9, len(total))
+    Save.set(10, 1 if noms.has("BOB") and noms.find("CLE") == 2 else 0)
+    points.append(Vector2(3, 4))
+    Save.set(11, points[1].length() + points.size())
+    var cle = "o" + "r"
+    stats[cle] += 5
+    Save.set(12, stats["or"])
+    var somme = 0
+    for k in stats:
+        somme += stats[k]
+    Save.set(13, somme)
+    var nb = 0
+    for v in stats.values():
+        nb += v
+    Save.set(14, nb + (1 if cle in stats else 0))
+    Save.set(15, len(str(Vector2(1.5, -2))))
+    Save.set(16, Vector2(0, 0).move_toward(Vector2(10, 0), 3).x)
+    print("vitesse", vitesse.length())
+
+func _process(delta):
+    image += 1
+    var dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    var axe = Input.get_axis("gauche", "droite")
+    if image == 20:
+        Save.set(17, round(dir.x * 10) * 10 + round(dir.length()))
+        Save.set(18, axe + 1)
+        Save.checkpoint()

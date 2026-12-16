@@ -1,0 +1,29 @@
+extends Node2D
+var liste: Array[String] = []
+var csv = "pomme,poire,,kiwi"
+var mots = csv.split(",")
+
+func ok(a: String, b: String) -> int:
+    return 1 if a == b else 0
+
+func _ready():
+    Save.set(0, mots.size())
+    Save.set(1, ok(mots[1] + mots[3], "poirekiwi"))
+    var pleins: Array[String] = csv.split(",", false)
+    Save.set(2, pleins.size())
+    Save.set(3, ok(" / ".join(pleins), "pomme / poire / kiwi"))
+    liste = "a b c d e f".split(" ")
+    liste.append("g")
+    Save.set(4, liste.size())
+    Save.set(5, ok("".join(liste), "abcdefg"))
+    var vide = "".split(",")
+    var un = "x".split("")
+    Save.set(6, vide.size() * 10 + un.size())
+    var total = 0
+    for m in "3;4;5".split(";"):
+        total += m.to_int()
+    Save.set(7, total)
+    print("Bonjour ", mots[0], " n=", mots.size())
+    print("pos", Vector2(1, 2))
+    print("vies", 3)
+    Save.checkpoint()

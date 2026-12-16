@@ -122,10 +122,7 @@ pub fn install_progress(journal: &gtk::Box) {
 }
 
 fn entry(target: Target) -> &'static Entry {
-    ENTRIES
-        .iter()
-        .find(|e| e.target == Some(target))
-        .unwrap_or(&ENTRIES[0])
+    ENTRIES.iter().find(|e| e.target == Some(target)).unwrap_or(&ENTRIES[0])
 }
 
 /// Début d’une compilation.
@@ -136,8 +133,7 @@ pub fn started(target: Target) {
             let e = entry(target);
             s.title.set_text(&format!("{} · {}", e.key, e.title));
             s.bar.set_fraction(0.);
-            s.detail
-                .set_text(&format!("Compilation vers {}", target.rom()));
+            s.detail.set_text(&format!("Compilation vers {}", target.rom()));
             s.cancel.set_sensitive(true);
             s.cancel.set_label("Annuler");
             s.revealer.set_reveal_child(true);
@@ -154,11 +150,7 @@ pub fn started(target: Target) {
 pub fn tick(target: Target, elapsed: f64, last_line: &str) {
     let previous = LAST.with(|l| l.borrow().get(target.dir()).copied());
     STRIP.with(|s| {
-        let Some(s) = s
-            .borrow()
-            .as_ref()
-            .map(|s| (s.bar.clone(), s.detail.clone()))
-        else {
+        let Some(s) = s.borrow().as_ref().map(|s| (s.bar.clone(), s.detail.clone())) else {
             return;
         };
         match estimate(elapsed, previous) {
@@ -194,11 +186,7 @@ pub fn finished(target: Target, elapsed: f64, ok: bool) {
 
 /// Une compilation est-elle en cours ?
 pub fn running() -> bool {
-    STRIP.with(|s| {
-        s.borrow()
-            .as_ref()
-            .is_some_and(|s| s.revealer.reveals_child())
-    })
+    STRIP.with(|s| s.borrow().as_ref().is_some_and(|s| s.revealer.reveals_child()))
 }
 
 /// Bouton « Lancer » : chaque commande avec sa touche, son effet et sa ROM.
@@ -234,10 +222,7 @@ pub fn menu(st: &Rc<Studio>) -> gtk::MenuButton {
         inner.append(&top);
         inner.append(&effect);
         inner.append(&rom);
-        let b = gtk::Button::builder()
-            .child(&inner)
-            .has_frame(false)
-            .build();
+        let b = gtk::Button::builder().child(&inner).has_frame(false).build();
         let (st, popup) = (st.clone(), pop.downgrade());
         b.connect_clicked(move |_| {
             if let Some(p) = popup.upgrade() {
@@ -310,6 +295,16 @@ pub fn menu(st: &Rc<Studio>) -> gtk::MenuButton {
         dialog.set_child(Some(&form));dialog.present();
     });
     body.append(&profile);
+    let actions = gtk::Button::with_label("Actions de jeu…");
+    actions.set_has_frame(false);
+    let (state, popup) = (st.clone(), pop.downgrade());
+    actions.connect_clicked(move |b| {
+        if let Some(pop) = popup.upgrade() {
+            pop.popdown();
+        }
+        actions_dialog(&state, b);
+    });
+    body.append(&actions);
     let cancel = gtk::Button::with_label("Annuler la compilation en cours   Ctrl+Échap");
     cancel.set_has_frame(false);
     cancel.set_sensitive(false);
@@ -343,26 +338,7 @@ pub fn menu(st: &Rc<Studio>) -> gtk::MenuButton {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+mod tests;
 
-    #[test]
-    fn estimates() {
-        assert_eq!(estimate(5., None), None);
-        assert_eq!(estimate(5., Some(0.1)), None);
-        assert_eq!(estimate(5., Some(10.)), Some(0.5));
-        assert_eq!(estimate(30., Some(10.)), Some(0.97));
-        assert_eq!(caption(5., Some(10.)), "50 %   ·   5 s sur environ 10 s");
-        assert!(caption(12., Some(10.)).contains("plus long"));
-        assert!(caption(3., None).contains("durée inconnue"));
-    }
-
-    #[test]
-    fn every_target_is_described() {
-        for t in [Target::Game, Target::Scene, Target::Debug, Target::Release] {
-            assert_eq!(entry(t).target, Some(t));
-        }
-        let keys: Vec<_> = ENTRIES.iter().map(|e| e.key).collect();
-        assert_eq!(keys, ["F5", "F6", "F7", "F8", "F4"]);
-    }
-}
+mod actions;
+use self::actions::actions_dialog;

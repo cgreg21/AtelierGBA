@@ -1,0 +1,12 @@
+extends Node2D
+var compte = 0
+
+func _ready():
+    position.y = 20
+
+func _process(delta):
+    compte += 1
+    x += 1
+    if compte >= 3:
+        Save.set(9, Save.get(9) + compte)
+        queue_free()

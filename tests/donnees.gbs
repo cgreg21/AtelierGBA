@@ -1,0 +1,59 @@
+extends Node2D
+var sac: Array[int] = [3, 1]
+var drapeaux: Array[bool]
+var vides = []
+var fixe = [10, 20, 30]
+var stats = {"vie": 3, "nom": "ARI", "actif": true}
+var nom: String = "ARI"
+
+func total(liste: Array[int]) -> int:
+    var s = 0
+    for v in liste:
+        s += v
+    return s
+
+func etiquette(n: int) -> String:
+    return "N" + str(n)
+
+func _ready() -> void:
+    sac.append(4)
+    sac.push_front(9)
+    sac.insert(1, 7)
+    Save.set(0, sac.size())
+    Save.set(1, total(sac))
+    Save.set(2, total(fixe))
+    var dernier = sac.pop_back()
+    sac.erase(1)
+    sac.remove_at(0)
+    Save.set(3, dernier * 10 + sac.size())
+    Save.set(4, sac[0] * 10 + sac[-1])
+    Save.set(5, sac.find(3) * 10 + (1 if 7 in sac else 0))
+    sac[5] = 8
+    Save.set(6, sac.back())
+    drapeaux.append(true)
+    Save.set(7, 1 if drapeaux.has(true) and vides.is_empty() else 0)
+    var locale: Array[int] = []
+    for i in range(40):
+        locale.append(i)
+    Save.set(8, locale.size())
+    locale.clear()
+    Save.set(9, locale.pop_back() + len(locale))
+    stats["vie"] += 2
+    stats.vie *= 3
+    Save.set(10, stats.vie)
+    Save.set(11, 1 if stats.has("nom") and not ("or" in stats) and stats.size() == 3 else 0)
+    nom += "-" + etiquette(12)
+    Save.set(12, len(nom))
+    Save.set(13, 1 if nom == "ARI-N12" and stats["nom"] != nom else 0)
+    Save.set(14, len(str(-2.5)) * 10 + len(str(true)))
+    var long = "ABCDEFGHIJKLMNOPQRSTUVWXYZ" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    Save.set(15, len(long))
+    match nom:
+        "ARI":
+            Save.set(16, 1)
+        "ARI-N12":
+            Save.set(16, 2)
+    $Or.text = nom + " " + str(1.25)
+    Save.set(17, len($Or.text))
+    print("sac", sac.size())
+    Save.checkpoint()

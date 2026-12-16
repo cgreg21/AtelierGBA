@@ -91,7 +91,14 @@ impl Grid {
                 .find(|c| n % c == 0 && n >= *c)
                 .unwrap_or(16)
         };
-        Self { w: pick(sheet.w), h: pick(sheet.h), x: 0, y: 0, gap_x: 0, gap_y: 0 }
+        Self {
+            w: pick(sheet.w),
+            h: pick(sheet.h),
+            x: 0,
+            y: 0,
+            gap_x: 0,
+            gap_y: 0,
+        }
     }
     pub fn valid(&self) -> Result<(), String> {
         let side = |n: usize| (MIN..=MAX).contains(&n) && n % 8 == 0;
@@ -106,7 +113,11 @@ impl Grid {
     /// Colonnes et lignes entières dans la planche.
     pub fn count(&self, sheet: &Rgba) -> (usize, usize) {
         let fit = |size: usize, start: usize, cell: usize, gap: usize| {
-            if start + cell > size { 0 } else { (size - start - cell) / (cell + gap) + 1 }
+            if start + cell > size {
+                0
+            } else {
+                (size - start - cell) / (cell + gap) + 1
+            }
         };
         (
             fit(sheet.w, self.x, self.w, self.gap_x),
@@ -115,7 +126,10 @@ impl Grid {
     }
     /// Coin haut gauche de la case (col, row).
     pub fn origin(&self, col: usize, row: usize) -> (usize, usize) {
-        (self.x + col * (self.w + self.gap_x), self.y + row * (self.h + self.gap_y))
+        (
+            self.x + col * (self.w + self.gap_x),
+            self.y + row * (self.h + self.gap_y),
+        )
     }
 }
 
@@ -187,10 +201,7 @@ impl Loss {
             parts.push("aucune perte de couleur".into());
         }
         if self.translucent > 0 {
-            parts.push(format!(
-                "{} pixel(s) semi-transparent(s) arrondis",
-                self.translucent
-            ));
+            parts.push(format!("{} pixel(s) semi-transparent(s) arrondis", self.translucent));
         }
         parts.join(" · ")
     }
@@ -198,61 +209,6 @@ impl Loss {
     pub fn noticeable(&self) -> bool {
         self.worst > 48 || self.translucent > 0
     }
-}
-
-pub fn loss(sheet: &Rgba, grid: &Grid, cells: &[&Cell]) -> Loss {
-    let mut l = Loss::default();
-    let mut colors = BTreeSet::new();
-    let mut exact = BTreeSet::new();
-    let mut worst = 0;
-    for c in cells {
-        let (ox, oy) = grid.origin(c.col, c.row);
-        for y in 0..grid.h {
-            for x in 0..grid.w {
-                let p = sheet.at(ox + x, oy + y);
-                if (1..255).contains(&p[3]) {
-                    l.translucent += 1;
-                }
-                if p[3] < 128 {
-                    continue;
-                }
-                l.opaque += 1;
-                let src = [p[0], p[1], p[2]];
-                let d = distance(rgb(nearest(p) as usize), src);
-                colors.insert(src);
-                if d == 0 {
-                    exact.insert(src);
-                } else {
-                    l.changed += 1;
-                    worst = worst.max(d);
-                }
-            }
-        }
-    }
-    l.colors = colors.len();
-    l.exact = exact.len();
-    l.worst = (worst as f64).sqrt().round() as u32;
-    l
-}
-
-/// Noms libres `base_1`, `base_2`… pour `n` images.
-pub fn names(p: &Value, base: &str, n: usize) -> Result<Vec<String>, String> {
-    let taken = |name: &str| {
-        !p["scene"][name].is_null()
-            || crate::project::GROUPS.iter().any(|(g, _, _)| !p[*g][name].is_null())
-    };
-    let suffix = n.to_string().len() + 1;
-    if !crate::project::valid(base) || base.len() + suffix > 24 {
-        return Err(format!(
-            "Nom de base invalide · minuscules, chiffres et _, {} caractères au plus",
-            24 - suffix
-        ));
-    }
-    let list: Vec<String> = (1..=n).map(|i| format!("{base}_{i}")).collect();
-    if let Some(t) = list.iter().find(|n| taken(n)) {
-        return Err(format!("{t} existe déjà · choisir un autre nom de base"));
-    }
-    Ok(list)
 }
 
 /// Ajoute les cases au projet, rangées dans `folder` si non vide.
@@ -290,124 +246,21 @@ pub fn base_name(stem: &str) -> String {
         s = s.replace("__", "_");
     }
     let s = s.trim_matches('_');
-    let s = if s.starts_with(|c: char| c.is_ascii_lowercase()) { s.to_owned() } else { format!("planche_{s}") };
-    s.trim_end_matches('_').chars().take(18).collect::<String>().trim_end_matches('_').to_owned()
+    let s = if s.starts_with(|c: char| c.is_ascii_lowercase()) {
+        s.to_owned()
+    } else {
+        format!("planche_{s}")
+    };
+    s.trim_end_matches('_')
+        .chars()
+        .take(18)
+        .collect::<String>()
+        .trim_end_matches('_')
+        .to_owned()
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+mod tests;
 
-    /// Planche de 6 images 16 × 16 sur 2 lignes, espacées de 2 pixels, avec
-    /// une marge de 1 : chaque case porte la couleur de palette i + 1, sauf
-    /// la dernière qui reste vide.
-    fn sheet() -> Rgba {
-        let grid = Grid { w: 16, h: 16, x: 1, y: 1, gap_x: 2, gap_y: 2 };
-        let (w, h) = (1 + 3 * 16 + 2 * 2 + 3, 1 + 2 * 16 + 2 + 1);
-        let mut s = Rgba { w, h, px: vec![[0, 0, 0, 0]; w * h] };
-        for i in 0..5 {
-            let (ox, oy) = grid.origin(i % 3, i / 3);
-            let c = rgb(i + 1);
-            for y in 0..16 {
-                for x in 0..16 {
-                    s.px[(oy + y) * w + ox + x] = [c[0], c[1], c[2], 255];
-                }
-            }
-        }
-        s
-    }
-
-    fn encode(s: &Rgba) -> Vec<u8> {
-        let mut out = vec![];
-        let mut enc = png::Encoder::new(&mut out, s.w as u32, s.h as u32);
-        enc.set_color(png::ColorType::Rgba);
-        enc.set_depth(png::BitDepth::Eight);
-        let mut w = enc.write_header().unwrap();
-        w.write_image_data(&s.px.concat()).unwrap();
-        w.finish().unwrap();
-        out
-    }
-
-    #[test]
-    fn migrate_import_rename_reopen(){
-        let original: Value=serde_json::from_str(include_str!("../templates/relais.json")).unwrap();
-        let (mut p,report)=crate::format::migrate(&original).unwrap();
-        assert!(report.unresolved.is_empty());
-        let img=Rgba{w:96,h:16,px:vec![[255,255,255,255];96*16]};
-        let sheet=decode(&encode(&img)).unwrap();
-        let cells=cut(&sheet,&Grid::guess(&sheet)).unwrap();
-        let names=import(&mut p,"course_test",&cells.iter().collect::<Vec<_>>(),"Pas").unwrap();
-        assert_eq!(names.len(),6);
-        for scene in ["crete","vallee"]{
-            p["scene"][scene]["Hero"]["animation"]["clips"]["marche"]["frames"]=Value::Array(names.iter().map(|n|serde_json::json!([n,6])).collect());
-        }
-        let plan=crate::usages::rename(&p,"sprite",&names[0],"foulee").unwrap();
-        let reopened=crate::recovery::parse(&serde_json::to_vec(&plan.project).unwrap()).unwrap();
-        assert_eq!(crate::usages::of(&reopened,"sprite","foulee").len(),2);
-        crate::project::code(&reopened).unwrap();
-        assert!(original["sprite"]["foulee"].is_null());
-    }
-    #[test]
-    fn grid_cutting() {
-        let s = sheet();
-        assert_eq!(decode(&encode(&s)).unwrap(), s);
-        let grid = Grid { w: 16, h: 16, x: 1, y: 1, gap_x: 2, gap_y: 2 };
-        assert_eq!(grid.count(&s), (3, 2));
-        let cells = cut(&s, &grid).unwrap();
-        assert_eq!(cells.len(), 6);
-        assert_eq!(cells.iter().filter(|c| c.empty).count(), 1);
-        assert!(cells[5].empty);
-        assert!(cells[4].image.px.iter().all(|&p| p == 5));
-        // Sans la marge, la grille est décalée et mélange les cases.
-        let shifted = cut(&s, &Grid { x: 0, y: 0, ..grid }).unwrap();
-        assert!(!shifted[0].image.px.iter().all(|&p| p == 1));
-        assert!(cut(&s, &Grid { w: 12, ..grid }).unwrap_err().contains("multiples de 8"));
-        assert!(cut(&s, &Grid { w: 64, ..grid }).unwrap_err().contains("Aucune case"));
-        let wide = Rgba { w: 96, h: 16, px: vec![[0; 4]; 96 * 16] };
-        assert_eq!(Grid::guess(&wide), Grid { w: 16, h: 16, x: 0, y: 0, gap_x: 0, gap_y: 0 });
-        let odd = Rgba { w: 40, h: 24, px: vec![[0; 4]; 40 * 24] };
-        assert_eq!((Grid::guess(&odd).w, Grid::guess(&odd).h), (8, 8));
-    }
-
-    #[test]
-    fn colour_losses() {
-        let mut s = sheet();
-        let grid = Grid { w: 16, h: 16, x: 1, y: 1, gap_x: 2, gap_y: 2 };
-        let cells = cut(&s, &grid).unwrap();
-        let kept: Vec<&Cell> = cells.iter().filter(|c| !c.empty).collect();
-        let exact = loss(&s, &grid, &kept);
-        assert_eq!((exact.colors, exact.exact, exact.changed), (5, 5, 0));
-        assert!(exact.text().contains("aucune perte"));
-        assert!(!exact.noticeable());
-        // Un pixel hors palette et un pixel à moitié transparent.
-        let (ox, oy) = grid.origin(0, 0);
-        s.px[oy * s.w + ox] = [10, 200, 30, 255];
-        s.px[oy * s.w + ox + 1] = [10, 200, 30, 100];
-        let l = loss(&s, &grid, &kept);
-        assert_eq!((l.colors, l.changed, l.translucent), (6, 1, 1));
-        assert!(l.worst > 0);
-        assert!(l.text().contains("semi-transparent"));
-        assert!(l.noticeable());
-        assert_eq!(nearest([1, 2, 3, 0]), 0);
-    }
-
-    #[test]
-    fn importing_into_a_project() {
-        let mut p: Value = serde_json::from_str(include_str!("../templates/sommet.json")).unwrap();
-        let s = sheet();
-        let grid = Grid { w: 16, h: 16, x: 1, y: 1, gap_x: 2, gap_y: 2 };
-        let cells = cut(&s, &grid).unwrap();
-        let kept: Vec<&Cell> = cells.iter().filter(|c| !c.empty).collect();
-        let list = import(&mut p, "marche", &kept, "Planches/marche").unwrap();
-        assert_eq!(list, ["marche_1", "marche_2", "marche_3", "marche_4", "marche_5"]);
-        assert_eq!(crate::usages::folder(&p, "sprite", "marche_3"), "Planches/marche");
-        assert!(crate::sprites::image(&p["sprite"]["marche_2"]).unwrap().px.iter().all(|&x| x == 2));
-        crate::project::validate(&p).unwrap();
-        assert!(import(&mut p, "marche", &kept, "").unwrap_err().contains("existe déjà"));
-        assert!(names(&p, "Marche", 2).is_err());
-        assert!(names(&p, "un_nom_beaucoup_trop_long", 2).is_err());
-        assert_eq!(base_name("Héros-Marche (v2)"), "heros_marche_v2");
-        assert_eq!(base_name("01 sheet"), "planche_01_sheet");
-        assert!(crate::project::valid(&base_name("§§§")));
-    }
-}
+mod palette;
+pub(crate) use self::palette::{loss, names};

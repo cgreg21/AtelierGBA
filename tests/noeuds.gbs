@@ -1,0 +1,66 @@
+extends Node2D
+signal fini
+const Balle = preload("balle")
+@pool(3) const Tir = preload("res://balle.tscn")
+@onready var hero = $Hero
+var cible: Node2D = $Piece1
+var gardes: Array[Node2D] = [$Garde, $Veilleur]
+var fin = 0
+var image = 0
+
+func compter(n: Node2D) -> int:
+    if n.visible:
+        return 1
+    return 0
+
+func plus_haut(a: Node2D, b: Node2D) -> Node2D:
+    if a.y < b.y:
+        return a
+    return b
+
+func compter_fin():
+    fin += 1
+
+func _ready():
+    Save.set(0, hero.health)
+    Save.set(1, compter(cible) + compter(get_node("Piece2")))
+    cible = $Piece3
+    cible.queue_free()
+    Save.set(2, 1 if not is_instance_valid(cible) and not $Piece3.visible else 0)
+    var total = 0
+    for g in gardes:
+        total += compter(g)
+    Save.set(3, total)
+    Save.set(4, 1 if plus_haut($Hero, $Piece3) == $Piece3 else 0)
+    var b = Balle.instantiate()
+    add_child(b)
+    b.position.x = 10
+    var c = Balle.instantiate()
+    c.position.x = b.position.x + 40
+    Save.set(5, 1 if b != c and is_instance_valid(b) and c.x == 50 else 0)
+    var n = 0
+    for i in range(5):
+        var e = Tir.instantiate()
+        if is_instance_valid(e):
+            n += 1
+    Save.set(6, n)
+    fini.connect(compter_fin)
+
+func _process(delta):
+    image += 1
+    if image == 1:
+        fini.emit()
+    if image == 2:
+        fini.disconnect(compter_fin)
+        fini.emit()
+    if image == 10:
+        var n = 0
+        for i in range(3):
+            var e = Tir.instantiate()
+            if is_instance_valid(e):
+                n += 1
+        Save.set(7, n)
+    if image == 20:
+        Save.set(8, fin)
+        print("fin", fin)
+        Save.checkpoint()

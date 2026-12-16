@@ -9,6 +9,271 @@ pub struct Flat {
     pub nodes: Value,
     pub scripts: HashMap<String, String>,
     pub owners: HashMap<String, String>,
+    /// Racines des exemplaires créés pour `preload`, cachés et libres au départ.
+    pub pools: Vec<String>,
+    /// Enfants directs d’une instance de la scène : id → (instance, nom dans la source).
+    pub sources: HashMap<String, (String, String)>,
+}
+
+/// Champs numériques surchargeables, partagés par le compilateur et l’inspecteur.
+pub fn inner_numbers(node: &Value) -> Vec<(&'static str, &'static str, i64, i64, i64)> {
+    let kind = text(node, "type");
+    let mut fields = vec![("x", "X", -4096, 4096, 0), ("y", "Y", -4096, 4096, 0)];
+    if scene::transformable(kind) {
+        fields.extend([
+            ("rotation", "Rotation °", -360, 360, 0),
+            ("scale_x", "Échelle X %", 10, 790, 100),
+            ("scale_y", "Échelle Y %", 10, 790, 100),
+        ]);
+    }
+    if crate::gameplay::player(node) || matches!(kind, "Enemy2D" | "ActionEnemy2D" | "Path2D" | "Particles2D") {
+        fields.push(("speed", "Vitesse", 1, 16, 2));
+    }
+    if crate::gameplay::player(node)
+        || matches!(
+            kind,
+            "Enemy2D" | "ActionEnemy2D" | "Area2D" | "StaticBody2D" | "Portal2D" | "Pickup2D" | "Sprite2D"
+        )
+    {
+        fields.push(("radius", "Rayon", 1, 120, 8));
+    }
+    if kind == "Timer"
+        || (node["animation"].is_null() && (crate::gameplay::player(node) || kind == "AnimatedSprite2D"))
+    {
+        fields.push(("frames", "Durée (images)", 1, 3600, 60));
+    }
+    if kind == "Platformer2D" {
+        fields.push(("jump", "Saut", 2, 8, 5));
+    }
+    fields.extend(crate::gameplay::settings(kind));
+    fields
+}
+pub fn inner_flags(node: &Value) -> Vec<(&'static str, &'static str)> {
+    let kind = text(node, "type");
+    let mut fields = vec![("visible", "Visible")];
+    if scene::transformable(kind) {
+        fields.extend([("flip_h", "Miroir H"), ("flip_v", "Miroir V")]);
+    }
+    fields.extend(match kind {
+        "Label" => vec![("counter", "Compteur")],
+        "Enemy2D" => vec![("along_y", "Patrouille verticale")],
+        "Camera2D" => vec![("vertical", "Suivi vertical")],
+        "Portal2D" => vec![("fade", "Fondu")],
+        _ => vec![],
+    });
+    fields
+}
+pub fn inner_texts(node: &Value) -> Vec<(&'static str, &'static str)> {
+    let mut fields = vec![];
+    match text(node, "type") {
+        "Label" | "DialogBox" | "ChoiceMenu" => fields.push(("text", "Texte")),
+        "Path2D" => fields.push(("path", "Points x,y")),
+        "Portal2D" => fields.extend([("destination", "Scène de destination"), ("marker", "Point d’arrivée")]),
+        "ActionEnemy2D" => fields.push(("behavior", "Comportement : patrouille ou poursuite")),
+        _ => {}
+    }
+    if node["animation"].is_null() && (crate::gameplay::player(node) || node["type"] == "AnimatedSprite2D") {
+        fields.push(("sequence", "Suite de sprites"));
+    }
+    fields
+}
+
+fn apply_values(p: &Value, node: &mut Value, values: &Value, context: &str) -> Result<(), String> {
+    if values.is_null() {
+        return Ok(());
+    }
+    let values = values
+        .as_object()
+        .ok_or_else(|| format!("{context} · surcharges : objet attendu"))?;
+    let mut next = node.clone();
+    for (key, value) in values {
+        if key == "exports" {
+            let exports = value
+                .as_object()
+                .ok_or_else(|| format!("{context} · exports : objet attendu"))?;
+            for (name, value) in exports {
+                next["exports"][name] = value.clone();
+            }
+        } else {
+            next[key] = value.clone();
+        }
+    }
+    for (key, value) in values {
+        let valid = if let Some((_, _, lo, hi, _)) = inner_numbers(&next).iter().find(|f| f.0 == key) {
+            value.as_i64().is_some_and(|v| (*lo..=*hi).contains(&v))
+        } else if inner_flags(&next).iter().any(|f| f.0 == key) {
+            value.is_boolean()
+        } else if key == "script" {
+            value
+                .as_str()
+                .is_some_and(|s| s.is_empty() || p["script"][s].is_string())
+        } else if key == "asset" {
+            scene::asset(text(&next, "type"))
+                .is_some_and(|group| value.as_str().is_some_and(|s| s.is_empty() || !p[group][s].is_null()))
+        } else if key == "exports" {
+            let src = p["script"][text(&next, "script")].as_str().unwrap_or("");
+            value.as_object().unwrap().iter().all(|(name, val)| {
+                crate::script::exports(src).any(|(n, default)| {
+                    n == name
+                        && if default.is_boolean() {
+                            val.is_boolean()
+                        } else {
+                            val.as_i64().is_some_and(|n| (-32000..=32000).contains(&n))
+                        }
+                })
+            })
+        } else if key == "groups" {
+            crate::groups::check(&next).is_ok()
+        } else if inner_texts(&next).iter().any(|f| f.0 == key) {
+            value.as_str().is_some_and(|s| {
+                s.len() <= 512
+                    && !s.contains('\n')
+                    && (key != "behavior" || matches!(s, "patrouille" | "poursuite"))
+            })
+        } else {
+            false
+        };
+        if !valid {
+            return Err(format!("{context} · {key} : valeur surchargée incorrecte"));
+        }
+    }
+    *node = next;
+    Ok(())
+}
+
+fn apply_root(p: &Value, node: &mut Value, local: &Value, parent: &str, context: &str) -> Result<(), String> {
+    apply_values(p, node, &local["overrides"], context)?;
+    if let Some(values) = local["exports"].as_object() {
+        for (key, value) in values {
+            node["exports"][key] = value.clone();
+        }
+    }
+    node["parent"] = parent.into();
+    for key in [
+        "x",
+        "y",
+        "rotation",
+        "scale_x",
+        "scale_y",
+        "flip_h",
+        "flip_v",
+        "editor_locked",
+        "groups",
+    ] {
+        if !local[key].is_null() {
+            node[key] = local[key].clone();
+        }
+    }
+    node["visible"] = (local["visible"] == true && node["visible"] == true).into();
+    Ok(())
+}
+
+struct Resolved {
+    nodes: Value,
+    scripts: HashMap<String, String>,
+}
+/// Résout uniquement les racines héritées ; les instances ordinaires restent liées.
+fn resolve(p: &Value, name: &str, compile: bool, stack: &mut Vec<String>) -> Result<Resolved, String> {
+    if stack.iter().any(|s| s == name) {
+        return Err(format!("Cycle de scènes héritées · {} → {name}", stack.join(" → ")));
+    }
+    if stack.len() >= 64 {
+        return Err("Plus de 64 niveaux d’héritage".into());
+    }
+    let nodes = &p["scene"][name];
+    let names = order(nodes).map_err(|e| format!("{name} · {e}"))?;
+    let root = &names[0];
+    let Some(source) = nodes[root]["instance"].as_str() else {
+        return Ok(Resolved {
+            nodes: nodes.clone(),
+            scripts: HashMap::new(),
+        });
+    };
+    stack.push(name.to_owned());
+    let base = resolve(p, source, compile, stack)?;
+    stack.pop();
+    let inherited = order(&base.nodes)?;
+    let base_root = &inherited[0];
+    let ids: HashMap<String, String> = inherited
+        .iter()
+        .map(|n| (n.clone(), if n == base_root { root.clone() } else { n.clone() }))
+        .collect();
+    let mut result = Resolved {
+        nodes: serde_json::json!({}),
+        scripts: HashMap::new(),
+    };
+    for n in &inherited {
+        if n != base_root && (n == root || !nodes[n].is_null()) {
+            return Err(format!("{name} · {n} existe déjà dans la scène de base {source}"));
+        }
+        let mut v = base.nodes[n].clone();
+        let id = &ids[n];
+        if n == base_root {
+            apply_root(p, &mut v, &nodes[root], "", name)?;
+        } else {
+            apply_values(p, &mut v, &nodes[root]["inner"][n], &format!("{name}/{n}"))?;
+            v["parent"] = ids.get(text(&v, "parent")).cloned().unwrap_or_default().into();
+        }
+        if compile && !text(&v, "script").is_empty() && !v["instance"].is_string() {
+            let src = if v["script"] == base.nodes[n]["script"] {
+                base.scripts.get(n).map(String::as_str)
+            } else {
+                None
+            }
+            .or_else(|| p["script"][text(&v, "script")].as_str())
+            .ok_or("Script hérité absent")?;
+            let mapped = refs::scoped(p, &base.nodes, n, src, &ids)?;
+            result.scripts.insert(id.clone(), mapped);
+        }
+        result.nodes[id] = v;
+    }
+    for n in &names[1..] {
+        result.nodes[n] = nodes[n].clone();
+    }
+    order(&result.nodes)?;
+    Ok(result)
+}
+/// Valeurs de la scène de base, avant les surcharges de l’instance éditée.
+pub fn inherited_nodes(p: &Value, source: &str) -> Result<Value, String> {
+    Ok(resolve(p, source, false, &mut vec![])?.nodes)
+}
+pub fn override_values(p: &Value, base: &Value, values: &Value) -> Result<Value, String> {
+    let mut node = base.clone();
+    apply_values(p, &mut node, values, "Enfant d’instance")?;
+    Ok(node)
+}
+/// Une modification d’inspecteur ne touche au projet qu’après validation.
+pub fn with_inner(
+    p: &Value,
+    host: &str,
+    inst: &str,
+    child: &str,
+    key: &str,
+    value: Option<Value>,
+) -> Result<Value, String> {
+    let source = p["scene"][host][inst]["instance"].as_str().ok_or("Instance absente")?;
+    let base = inherited_nodes(p, source)?;
+    if base[child].is_null() {
+        return Err(format!("{child} absent de la scène {source}"));
+    }
+    let mut next = p.clone();
+    let node = &mut next["scene"][host][inst];
+    match value {
+        Some(v) => node["inner"][child][key] = v,
+        None => {
+            if let Some(fields) = node["inner"][child].as_object_mut() {
+                fields.shift_remove(key);
+            }
+        }
+    }
+    if node["inner"][child].as_object().is_some_and(|m| m.is_empty()) {
+        node["inner"].as_object_mut().unwrap().shift_remove(child);
+    }
+    if node["inner"].as_object().is_some_and(|m| m.is_empty()) {
+        node.as_object_mut().unwrap().shift_remove("inner");
+    }
+    expand(&next, host, false)?;
+    Ok(next["scene"][host].take())
 }
 
 struct Builder<'a> {
@@ -18,279 +283,13 @@ struct Builder<'a> {
     stack: Vec<String>,
     compile: bool,
 }
-impl Builder<'_> {
-    fn visit(
-        &mut self,
-        source: &str,
-        link: Option<(&str, &Value, &str, &str)>,
-    ) -> Result<(), String> {
-        if self.stack.iter().any(|s| s == source) {
-            return Err(format!(
-                "Cycle de scènes · {} → {source}",
-                self.stack.join(" → ")
-            ));
-        }
-        let nodes = &self.p["scene"][source];
-        if !nodes.is_object() {
-            return Err(format!("Scène liée introuvable · {source}"));
-        }
-        let names = order(nodes)?;
-        let root = &names[0];
-        if nodes[root]["instance"].is_string() {
-            return Err(format!("{source} · la racine doit être un nœud local"));
-        }
-        self.stack.push(source.to_string());
-        let mut ids = HashMap::new();
-        for n in &names {
-            let id = match link {
-                None => n.clone(),
-                Some((id, _, _, _)) if n == root => id.to_string(),
-                _ => {
-                    if self.taken.len() >= 64 {
-                        return Err(format!(
-                            "Plus de 64 nœuds après expansion · {}",
-                            self.stack.join(" → ")
-                        ));
-                    }
-                    let id = (1..)
-                        .map(|i| format!("Inst{i}"))
-                        .find(|s| !self.taken.contains(s))
-                        .unwrap();
-                    self.taken.insert(id.clone());
-                    id
-                }
-            };
-            ids.insert(n.clone(), id);
-        }
-        for n in &names {
-            let id = &ids[n];
-            let mut v = nodes[n].clone();
-            let parent = ids.get(text(&v, "parent")).cloned().unwrap_or_default();
-            if let Some(child) = v["instance"].as_str() {
-                let owner = link.map(|l| l.3).unwrap_or(id);
-                self.visit(child, Some((id, &v, &parent, owner)))?;
-                continue;
-            }
-            v["parent"] = parent.into();
-            if let Some((_, local, host, owner)) = link {
-                self.flat.owners.insert(id.clone(), owner.into());
-                if n == root {
-                    v["parent"] = host.into();
-                    if let Some(values) = local["exports"].as_object() {
-                        for (key, value) in values {
-                            v["exports"][key] = value.clone();
-                        }
-                    }
-                    for key in ["x", "y"] {
-                        v[key] = local[key].clone();
-                    }
-                    v["visible"] = (local["visible"] == true && v["visible"] == true).into();
-                    for (key, min, max) in scene::FIELDS.into_iter().skip(2).chain(
-                        crate::gameplay::settings(text(&v, "type"))
-                            .into_iter()
-                            .map(|(k, _, lo, hi, _)| (k, lo, hi)),
-                    ) {
-                        let val = &local["overrides"][key];
-                        if !val.is_null() {
-                            if !val.as_i64().is_some_and(|x| (min..=max).contains(&x)) {
-                                return Err(format!("{owner} · {key} hors limites"));
-                            }
-                            v[key] = val.clone();
-                        }
-                    }
-                }
-                let script = text(&v, "script");
-                if self.compile && !script.is_empty() {
-                    let src = self.p["script"][script]
-                        .as_str()
-                        .ok_or_else(|| format!("Script {script} absent"))?;
-                    let mapped = refs::scoped(self.p, nodes, n, src, &ids)
-                        .map_err(|e| format!("{source}/{n} · {script}.gbs · {e}"))?;
-                    self.flat.scripts.insert(id.clone(), mapped);
-                }
-            }
-            self.flat.nodes[id] = v;
-        }
-        self.stack.pop();
-        Ok(())
-    }
-}
-pub fn expand(p: &Value, name: &str, compile: bool) -> Result<Flat, String> {
-    let mut b = Builder {
-        p,
-        compile,
-        stack: vec![],
-        taken: order(&p["scene"][name])?.into_iter().collect(),
-        flat: Flat {
-            nodes: serde_json::json!({}),
-            owners: HashMap::new(),
-            scripts: HashMap::new(),
-        },
-    };
-    b.visit(name, None)?;
-    order(&b.flat.nodes)?;
-    Ok(b.flat)
-}
-fn proxy(source: &str, parent: &str) -> Value {
-    let mut v = scene::node("Node2D", parent);
-    v["instance"] = source.into();
-    v["overrides"] = serde_json::json!({});
-    v
-}
-pub fn check(p: &Value, scene: &str) -> Result<(), String> {
-    let flat = expand(p, scene, true)?;
-    crate::layers::validate(p, &flat.nodes)
-}
-pub fn insert(
-    p: &Value,
-    host: &str,
-    parent: &str,
-    source: &str,
-    name: &str,
-) -> Result<Value, String> {
-    let mut next = p.clone();
-    if !scene::id(name) || !next["scene"][host][name].is_null() {
-        return Err("Nom de nœud invalide ou utilisé".into());
-    }
-    next["scene"][host][name] = proxy(source, parent);
-    check(&next, host)?;
-    Ok(next["scene"][host].take())
-}
-pub fn extract(p: &Value, host: &str, root: &str, source: &str) -> Result<(Value, Value), String> {
-    if !project::valid(source)
-        || !p["scene"][source].is_null()
-        || project::GROUPS
-            .iter()
-            .any(|(k, _, _)| !p[*k][source].is_null())
-    {
-        return Err("Nom de scène invalide ou utilisé · lettres minuscules, chiffres et _".into());
-    }
-    let old = &p["scene"][host];
-    let parent = text(&old[root], "parent");
-    if parent.is_empty() || old[root]["instance"].is_string() {
-        return Err("Choisir une branche locale sous la racine".into());
-    }
-    let mut branch = serde_json::json!({});
-    let mut next = p.clone();
-    for n in order(old)? {
-        if n == root || branch.get(text(&old[&n], "parent")).is_some() {
-            branch[&n] = old[&n].clone();
-            if n != root {
-                next["scene"][host]
-                    .as_object_mut()
-                    .unwrap()
-                    .shift_remove(&n);
-            }
-        }
-    }
-    let mut link = proxy(source, parent);
-    for key in ["x", "y"] {
-        link[key] = old[root][key].clone();
-        branch[root][key] = 0.into();
-    }
-    if old[root]["editor_locked"] == true {
-        link["editor_locked"] = true.into();
-    }
-    branch[root]["parent"] = "".into();
-    next["scene"][host][root] = link;
-    next["scene"][source] = branch;
-    let edits = refs::plan(p, host, &next["scene"][host], None)?;
-    if !edits.is_empty() {
-        return Err("Des chemins externes doivent être adaptés avant l’extraction".into());
-    }
-    scene::code(&next)?;
-    Ok((next["scene"][host].take(), next["scene"][source].take()))
-}
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn demo() -> Value {
-        let mut p: Value = serde_json::from_str(include_str!("../templates/luciole.json")).unwrap();
-        p["script"]["patrouille"]="extends Enemy2D\nvar ticks = 0\nfunc _ready():\n    $./Clock.restart()\nfunc _on_Clock_timeout():\n    ticks += 1\n    self.x += 1\n".into();
-        p["scene"]["jardin"]["Garde"]["script"] = "patrouille".into();
-        p["scene"]["jardin"]["Clock"] = scene::node("Timer", "Garde");
-        p
-    }
-    #[test]
-    fn three_enemies() {
-        let mut p = demo();
-        let (host, source) = extract(&p, "jardin", "Garde", "ennemi").unwrap();
-        let original = &p["scene"]["jardin"]["Garde"];
-        assert_eq!(host["Garde"]["x"], original["x"]);
-        assert_eq!(source["Garde"]["x"], 0);
-        p["scene"]["jardin"] = host;
-        p["scene"]["ennemi"] = source;
-        for id in ["Alpha", "Beta"] {
-            p["scene"]["jardin"] = insert(&p, "jardin", "World", "ennemi", id).unwrap();
-        }
-        p["scene"]["jardin"]["Beta"]["overrides"]["speed"] = 4.into();
-        p["scene"]["jardin"]["Alpha"]["overrides"]["damage"] = 3.into();
-        p["scene"]["ennemi"]["Garde"]["speed"] = 2.into();
-        p["scene"]["ennemi"]["Garde"]["asset"] = "pilote".into();
-        let flat = expand(&p, "jardin", true).unwrap();
-        assert_eq!(flat.nodes["Beta"]["speed"], 4);
-        assert_eq!(flat.nodes["Alpha"]["speed"], 2);
-        assert_eq!(flat.nodes["Alpha"]["damage"], 3);
-        let cpp = scene::code(&p).unwrap();
-        for id in ["Garde", "Alpha", "Beta"] {
-            assert_eq!(flat.nodes[id]["asset"], "pilote");
-            let clock = flat
-                .nodes
-                .as_object()
-                .unwrap()
-                .iter()
-                .find(|(_, v)| v["parent"] == id && v["type"] == "Timer")
-                .unwrap()
-                .0;
-            assert!(flat.scripts[id].contains(&format!("${clock}.restart()")));
-            assert!(flat.scripts[id].contains(&format!("_on_{clock}_timeout")));
-            assert!(cpp.contains(&format!("v_{id}_ticks")));
-        }
-    }
-    #[test]
-    fn invalid_links() {
-        let mut p = demo();
-        assert!(insert(&p, "jardin", "World", "jardin", "Loop").is_err());
-        assert!(insert(&p, "jardin", "World", "absent", "Missing").is_err());
-        p["scene"]["small"] = scene::empty();
-        p["scene"]["small"]["A"] = proxy("jardin", "World");
-        assert!(insert(&p, "jardin", "World", "small", "Loop")
-            .unwrap_err()
-            .contains("Cycle"));
-        p["scene"]["small"] = scene::empty();
-        for i in 1..64 {
-            p["scene"]["small"][format!("Child{i}")] = scene::node("Node2D", "World");
-        }
-        assert!(insert(&p, "jardin", "World", "small", "Large")
-            .unwrap_err()
-            .contains("64"));
-    }
-    #[test]
-    fn nested() {
-        let mut p = demo();
-        p["scene"]["base"] = scene::empty();
-        p["scene"]["base"]["Sprite"] = scene::node("Sprite2D", "World");
-        p["scene"]["outer"] = scene::empty();
-        p["scene"]["outer"]["A"] = proxy("base", "World");
-        p["scene"]["outer"]["A"]["x"] = 19.into();
-        p["scene"]["jardin"]["B"] = proxy("outer", "World");
-        let flat = expand(&p, "jardin", false).unwrap();
-        let id = flat
-            .nodes
-            .as_object()
-            .unwrap()
-            .iter()
-            .find(|(_, v)| v["type"] == "Sprite2D" && v["asset"] == "")
-            .unwrap()
-            .0;
-        assert_eq!(flat.owners[id], "B");
-        assert_eq!(flat.nodes[text(&flat.nodes[id], "parent")]["x"], 19);
-    }
-}
-#[test]
-fn patrol_template() {
-    let p: Value = serde_json::from_str(include_str!("../templates/patrouille.json")).unwrap();
-    let cpp = project::code(&p).unwrap();
-    assert!(cpp.contains("v_Sentinelle_cycles"));
-}
+mod tests;
+
+mod expand;
+mod local;
+
+use self::expand::proxy;
+pub(crate) use self::expand::{check, expand, insert};
+pub(crate) use self::local::{extract, inherit, make_local};

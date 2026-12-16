@@ -24,9 +24,9 @@ Ces jalons proposent un ordre de livraison. Les sections 1.1 à 1.10 ci-dessous 
 
 ### Premier chantier de l’alpha 2
 
-1. Recenser les opérations déjà annulables dans chaque éditeur et celles qui modifient plusieurs ressources.
-2. Faire d’un renommage avec mise à jour des références une seule opération annulable, même après un changement d’onglet.
-3. Vérifier qu’une nouvelle modification après annulation efface la branche de rétablissement et que le retour au dernier enregistrement réinitialise l’indicateur de modification.
+1. Recenser les opérations déjà annulables dans chaque éditeur et celles qui modifient plusieurs ressources. *Fait :* scènes, sprites, sons et musiques ont chacun leur pile de 50 états (`tools::History`). Un renommage de nœud y entraîne les scripts. Les scripts passent par l’annulation de GtkSourceView. Les renommages et suppressions de ressources touchent plusieurs ressources et n’étaient pas annulables.
+2. Faire d’un renommage avec mise à jour des références une seule opération annulable, même après un changement d’onglet. *Fait :* Ctrl+Alt+Z et Ctrl+Alt+Maj+Z, ainsi que la palette, annulent et rétablissent un renommage ou une suppression de ressource avec ses références, refusés si le projet a changé depuis. `tests/refs.sh` renomme `fin.gbs`, annule puis rétablit depuis l’éditeur de script et vérifie le projet enregistré à chaque étape.
+3. Vérifier qu’une nouvelle modification après annulation efface la branche de rétablissement et que le retour au dernier enregistrement réinitialise l’indicateur de modification. *Fait :* l’indicateur « Modifié » disparaît quand le projet revient à l’état enregistré, et la copie de secours devenue inutile est effacée. Le rétablissement de projet est abandonné si le projet a divergé. `tests/refs.sh` vérifie les deux, l’indicateur par le journal `modifié …` du mode test.
 4. Tester la récupération après interruption sur des copies des anciens projets et des Trois Balises. Vérifier l’empreinte des originaux avant et après chaque essai.
 
 ## État du développement
@@ -38,7 +38,7 @@ La [version alpha](BALISES.md) fournit le jeu de référence, deux modèles de g
 | 1.1 | Marche comparée sur 60 trames, fondu et retour testés | Tests des panneaux détachés |
 | 1.2 | Migration d’une copie de Relais, import PNG et sprites 32 × 48 et 96 × 96 | Archive historique 0.11 |
 | 1.3 | Forêt 2 048 × 1 024, trois calques au village, raccord, graphe et portails | Mesurer les cartes extrêmes, vérifier le masquage du héros |
-| 1.4 | Coût F7 mesuré, pas par trame | Enquête sur les doubles signaux |
+| 1.4 | Coût F7 mesuré, pas par trame, double alerte retrouvée et corrigée dans mGBA | Pas à pas par instruction, hors validation |
 | 1.5 | Menu, jauge, inventaire de 32 valeurs, reprise et secours automatiques | Emplacements multiples et actions reconfigurables |
 | 1.6 | Trois pistes, trois instruments, tempo, boucle, import WAV et mixage | Écoute sur matériel et essais longs |
 | 1.7 | Profil, budgets par scène, SHA-256 et archive source Linux | Profilage des ressources et installation sans cache |
@@ -66,7 +66,7 @@ Sur le village des Trois Balises, F8 produit 245 724 octets et F7 en produit 265
 
 ## 1.2 — Organiser les ressources sans casser les projets · en validation
 
-- [x] Versionner le format de projet avant sa première évolution incompatible. Proposer une migration sur copie avec rapport des références non résolues.
+- [x] Format 4 unique et validation stricte à l’ouverture, sans migration.
 - [x] Lever la limite de 16 × 16 des sprites : largeur et hauteur libres, multiples de 8. Au-delà de 64 × 64, assembler automatiquement plusieurs sprites matériels à l’export. Afficher le nombre de sprites matériels et la mémoire vidéo utilisés, sur les 128 sprites et les 32 Ko disponibles. Les sprites 16 × 16 existants sont migrés sans changement.
 - [x] Ajouter recherche, dossiers virtuels et liste des usages pour les sprites, sons, musiques, scripts et scènes.
 - [x] Étendre l’aperçu de renommage aux ressources. Proposer un remplacement avant suppression.
@@ -84,7 +84,7 @@ Sur le village des Trois Balises, F8 produit 245 724 octets et F7 en produit 265
 
 **Validation** — Faire l’aller-retour village–forêt par deux portes distinctes. Vérifier la position de retour, les collisions et le passage derrière un arbre. Tester aussi les cartes monocouches existantes. Traverser une forêt de 2 048 × 1 024 pixels en vérifiant les collisions aux bords et la fluidité dans mGBA.
 
-## 1.4 — Programmer et déboguer en GBS · en validation
+## 1.4 — Programmer et déboguer en GBS · livré
 
 - [x] Ajouter navigation vers la définition, recherche des références, signature des fonctions et erreurs pendant la saisie.
 - [x] Introduire des fonctions avec paramètres et valeur de retour, puis des tableaux de taille fixe. Documenter les limites avec de petits exemples.
@@ -96,12 +96,19 @@ Sur le village des Trois Balises, F8 produit 245 724 octets et F7 en produit 265
 
 **Validation** — Détecter pourquoi un garde déclenche deux fois une alerte, rejoindre la ligne responsable et vérifier la correction. Contrôler que F8 exclut l’instrumentation de diagnostic.
 
+**Bilan des essais 1.4** — `tests/alerte.sh` place dans une copie de Patrouille un script `garde.gbs` dont le verrou `vu` n’est posé que dans le second de deux `if`. La ROM F7 lancée dans mGBA trace `garde.gbs:12 alerte.emit` et `garde.gbs:15 alerte.emit` dans la même trame, et aucune autre alerte en 120 trames. Chaque ligne du journal ouvre bien le script à la ligne citée. Après suppression du premier bloc, une seule émission `garde.gbs:13` reste, à la même trame. La ROM F8 du script corrigé n’a pas de zone de diagnostic et ne contient aucune chaîne `.gbs:`. Le test mGBA est `guard_alert`.
+
 ## 1.5 — Composer les menus, les quêtes et les sauvegardes
 
 - [x] Proposer des nœuds de menu, choix de dialogue et barre de vie avec navigation à la croix directionnelle.
-- [ ] Définir les actions de jeu et leurs correspondances clavier, manette et boutons GBA.
-- [ ] Déclarer explicitement les données persistantes en GBS. Ajouter inventaire, objectifs et emplacements de sauvegarde avec indication de l’espace utilisé.
+- [x] Définir les actions de jeu et leurs boutons GBA, gâchettes L et R comprises, dans **Actions de jeu…** du menu Lancer. `tests/actions.sh` vérifie dans mGBA qu’une action regroupant B et L réagit aux deux, et pas à A.
+- [ ] Rendre configurables les correspondances clavier et manette de mGBA intégré, et les touches des nœuds de déplacement.
+- [x] Déclarer explicitement les données persistantes en GBS : `@save(N) var nom = 0` ou `= false` range la variable dans une case de l’inventaire. F4 signale les conflits entre scripts et indique les cases utilisées.
+- [x] Ajouter trois emplacements de sauvegarde en GBS : `Save.load(n, "scène")` et `Save.slot_used(n)`. L’emplacement 0 garde la disposition de la 1.0. F4 indique les cases et emplacements utilisés.
+- [ ] Ajouter des objectifs et un écran de choix d’emplacement dans les modèles.
 - [ ] Prévoir des identifiants persistants pour qu’un renommage de nœud ne compromette plus la reprise. Protéger les anciens records et les sauvegardes inconnues.
+
+**Essais des données persistantes** — Le test `saved_variables_live_in_slots` vérifie le C++ produit et les conflits refusés par F4. `tests/sauvegarde.sh` compile une ROM F8 dont le script compte ses démarrages avec `@save(3) var visites = 0`. Dans mGBA, la case 3 vaut 1 après la première partie et 2 après la seconde, et la case 4 garde `vu`. Le même script derrière un écran titre teste les emplacements dans `save_slots_in_mgba` : une nouvelle partie dans l’emplacement 1 laisse intacte celle de l’emplacement 0, chaque emplacement reprend son propre compteur, `Save.slot_used(1)` devient vrai et l’EDI reconnaît la sauvegarde. Sans `Save.load`, la ROM garde la même taille qu’avant l’ajout des emplacements, et les campagnes Relais, Trois Balises, RPG et action passent toujours.
 
 **Validation** — Trouver la clé, activer deux balises, quitter, puis reprendre au bon endroit. Vérifier qu’une nouvelle partie dans un autre emplacement conserve la première.
 
@@ -178,19 +185,37 @@ Ces améliorations sont livrées au fil des versions. La version indiquée entre
 - [ ] **Palette de commandes** (1.2) : Ctrl+Maj+P donne accès à toutes les actions, avec leur raccourci affiché. Ctrl+P ouvre n’importe quelle ressource. Les raccourcis sont modifiables dans les préférences.
 - [ ] **Éditeur de sprites complet** (1.2) : crayon, pot de peinture, ligne, rectangle, sélection et déplacement, miroir et rotation. Il ajoute le zoom à la molette, une grille de tuiles 8 × 8, l’édition de la palette et une pipette. Il devient indispensable avec les sprites de taille libre.
 - [ ] **Vue 2D** (1.3) : magnétisme à la grille et aux autres nœuds, guides d’alignement, règles et mini-carte pour les grandes scènes. Glisser un sprite ou une scène depuis le panneau Projet crée le nœud correspondant.
-- [ ] **Inspecteur** (1.3) : propriétés regroupées en sections repliables, curseurs pour les valeurs bornées et bouton de retour à la valeur par défaut. Plusieurs nœuds sélectionnés peuvent être modifiés en même temps.
+- [x] **Inspecteur · organisation** (1.3) : sections repliables, filtre par libellé ou nom GBS, lignes numériques avec retour annulable aux valeurs par défaut. Les états de repli sont conservés pendant l’ouverture de la scène, y compris après une recherche. Les exports et les valeurs héritées des instances ont leurs sections.
+- [x] **Disposition Édition 2D** : nœuds et projet à gauche, éditeur au centre, inspecteur à droite, Compilation/Animation/mGBA en onglets en bas. Accessible par le menu des panneaux et la palette de commandes, enregistrée par projet.
+- [x] **Habitudes de Godot · barre et disposition** : boutons Jouer, Essayer la scène éditée et Arrêter dans la barre supérieure ; disposition de Godot par défaut, aussi rétablie par le bouton de réinitialisation ; en écran Script, arbre des nœuds et inspecteur gardent la scène éditée, et F6 la joue ; Ctrl+F1 et Ctrl+F3 reviennent à la dernière scène ou au dernier script. Pas de bascule 2D/Script dans la barre supérieure.
+- [x] **Habitudes de Godot · barre de la vue 2D** : modes Sélection (Q) et Vue (G), zoom − 100 % + groupé, curseur main en mode Vue ; le libellé « 2D » et le bouton jouer, doublon de F6, quittent la vue.
+- [x] **Habitudes de Godot · barre de l’arbre des nœuds** : créer, instancier, filtrer et attacher ou détacher un script sur une ligne ; graphe, duplication et historique en dessous.
+- [x] **Habitudes de Godot · clic droit dans l’arbre** : menu contextuel du nœud (enfant, instance, renommer, dupliquer, copier `$Nom`, script, visibilité, suppression).
+- [x] **Habitudes de Godot · raccourcis de l’arbre** : F2, Ctrl+D, Suppr, Ctrl+Maj+C et Ctrl+↑/↓ dans l’arbre et la vue 2D, rappelés dans le menu clic droit ; le focus reste sur le nœud après chaque action.
+- [x] **Habitudes de Godot · Système de fichiers** : le panneau Projet prend le nom de Godot ; glisser une scène, un script ou une ressource sur un nœud de l’arbre l’instancie, l’attache ou l’affecte.
+- [x] **Gestionnaire de projets et dossier source** : écran d’accueil comme Godot (récents, ouverture, création à l’emplacement choisi, import, conversion d’un ancien projet) ; projet = dossier de sources (`projet.atelier`, `.scene`, `.gbs`, sprites `.bmp`, `.musique`, `.son`, vrais sous-dossiers) ; compilations, journaux, disposition et secours dans le cache ; panneau en vue par genre ou par dossier, tri, filtre par genre et ressources inutilisées. Reste : relire les fichiers modifiés hors de l’atelier pendant qu’il est ouvert, importer PNG et WAV.
+- [x] **Vue 2D infinie** : grille sans fin qui s’adapte au zoom, axes X et Y et origine, rectangle de caméra (écran GBA), zoom de 10 % à 1600 %, F pour centrer sur la sélection, sélection, déplacement et peinture hors de l’écran.
+- [x] **Hiérarchie de classes** : Node › CanvasItem › Node2D / Control, CharacterBody2D (abstraite) pour les personnages, Area2D parente de Portal2D et Pickup2D, Sprite2D parente d’AnimatedSprite2D ; dialogue Créer un nœud en arbre ; inspecteur groupé par classe héritée avec chaîne d’héritage ; « Changer le type… » ; `extends` d’une classe parente.
+- [x] **Dock Nœud · signaux et groupes** : onglets Inspecteur | Nœud ; signaux déclarés et intégrés rangés par classe, avec leurs récepteurs ; dialogue « Connecter un signal » sur l’arbre de la scène ; groupes par nœud (clé `groups`), `is_in_group` et `get_tree().call_group` résolus à la compilation.
+- [x] **Outils de la vue 2D** : modes Sélection, Déplacer (W), Tourner (E), Échelle (S) et Vue, avec poignées ; rotation, échelle et miroirs des sprites dans l’inspecteur, la vue, le jeu (matrice affine Butano) et les scripts (`rotation_degrees`, `scale.x`, `flip_h`) ; aimantation de la rotation et de l’échelle ; règles et guides enregistrés dans la scène. Reste : rotation et échelle héritées par les enfants.
+- [x] **Scènes héritées** : enfants modifiables d’une instance (position, visibilité, rotation, échelle, miroirs surchargés et marqués ●, rétablissables), « Rendre local », « Nouvelle scène héritée… » depuis le Système de fichiers ; compilées vers la GBA. Héritage sur plusieurs niveaux, instances de scènes dérivées et surcharges de ressources, textes, paramètres et exports. Les modifications structurelles et les animations restent dans la source ou la copie locale.
+- [x] **Planches et terrains** — import PNG vers sprites, animation ou tileset, aperçu animé et réglage de la cadence, palette par TileMap, terrains multiples avec 16 ou 47 raccords configurables, sélection de lignes et colonnes, lecture inversée et centrage des sprites.
+- [x] **Tracker multipiste** : morceaux de 1 à 16 pistes (limite de Butano) et jusqu’à 128 instruments échantillonnés ou synthétiques, motifs de 1 à 256 lignes, ordre des motifs, saisie au clavier piano, sélection, copier-coller, transposition, écoute à 16 kHz qui suit la lecture ; export XM joué par Maxmod ; import MOD, S3M, XM et IT ; conversion de l’ancien séquenceur. Reste : enveloppes et instruments à plusieurs échantillons, vibrato et panoramique à l’écoute.
+- [ ] **Inspecteur · édition avancée** (1.3) : curseurs pour les valeurs bornées et modification de plusieurs nœuds à la fois.
 - [x] **Panneau Problèmes** (1.4) : erreurs et avertissements de F4, de la compilation et de GBS réunis dans une liste filtrable. Chaque entrée ouvre la ligne, le nœud ou la ressource en cause.
 - [x] **Commandes de lancement claires** (1.4) : un menu Lancer décrit F5, F6, F7 et F8 avec leur effet et leur ROM de sortie. La compilation tourne en arrière-plan avec progression et bouton d’annulation.
 - [ ] **Infobulles et découverte** (1.5) : chaque bouton à icône reçoit une infobulle qui indique son raccourci. Les panneaux vides expliquent quoi faire, par exemple mGBA avant la première compilation. Une visite guidée facultative accompagne le premier lancement.
 - [x] **Enregistrement automatique** (1.5) : copie de secours à intervalle régulier, proposée à la réouverture après une fermeture inattendue. Le titre de la fenêtre et les onglets signalent les modifications non enregistrées.
 - [ ] **Accessibilité et confort** (1.7) : taille du texte réglable, prise en charge des écrans haute densité et contraste vérifié dans les deux thèmes. Tout est accessible au clavier, et l’interface est traduisible en commençant par l’anglais.
 
+**Validation de l’inspecteur** — `tests/inspecteur.sh` vérifie dans GTK la modification d’une valeur, sa réinitialisation et l’annulation, la recherche par nom GBS, l’absence de résultat, la restauration des sections repliées et le passage à une instance. La capture montre la disposition Édition 2D. Le test d’animation avec enregistrement et réouverture reste passant.
+
 **Validation** — Une personne qui découvre l’EDI crée un projet depuis l’accueil et dessine un sprite de 32 × 32 avec le pot de peinture et le miroir. Elle le place dans une scène par glisser-déposer, corrige une erreur depuis le panneau Problèmes et annule ses trois dernières actions. Elle lance enfin le jeu sans consulter le guide. Noter chaque hésitation et chaque blocage.
 
 ## 2.0 — Publier le jeu de référence et l’EDI
 
 - [x] Livrer Les Trois Balises avec ses sources, sa ROM, un tutoriel progressif et une procédure de récupération.
-- [ ] Tester le parcours complet sur une installation neuve, puis avec des copies des projets 1.0. Vérifier la migration, l’annulation et la restauration.
+- [ ] Tester le parcours complet sur une installation neuve. Vérifier le refus des anciens formats, l’annulation et la restauration.
 - [ ] Vérifier les thèmes clair et sombre, le mode opaque sans flou, les fenêtres détachées, les petits écrans et la navigation au clavier.
 - [x] Rejouer la campagne dans mGBA et publier le résultat. Essai sur GBA physique en attente de matériel.
 
@@ -203,4 +228,51 @@ Ces améliorations sont livrées au fil des versions. La version indiquée entre
 - Reprendre le test de compatibilité 0.11 lorsqu’une archive identifiable sera disponible. Documenter la provenance des copies.
 - Conserver les chemins séparés de F5, F6, F7 et F8. Vérifier qu’une compilation échouée préserve la dernière ROM distribuable.
 
-**Hors périmètre proposé** — 3D, import direct de projets Godot et exécution de GDScript complet. GBS reste un langage dédié à la GBA.
+## Rapprocher GBS de GDScript · livré
+
+GBS reste compilé en C++ pour Butano, sans interpréteur. Chaque lot reprend une partie de la syntaxe de GDScript quand elle a un équivalent raisonnable sur GBA, et garde le C++ des projets existants à l’identique.
+
+- [x] **Lot 1 · syntaxe courante** — variables locales, `const`, `enum`, annotations `: int`, `: float`, `: bool`, `:=` et `->`, nombres décimaux, `/`, `%`, `*=`, `/=`, `%=`, `&&`, `||`, `!`, expression `a if c else b`, `while`, `break`, `continue`, `for` imbriqués sur `range(début, fin, pas)` ou sur un tableau, `match`, fonctions `abs`, `sign`, `min`, `max`, `clamp`, `floor`, `ceil`, `round`, `int`, `float`, `lerp`, `randi_range`, `randf` et `print` dans F7.
+- [x] **Lot 2 · données** — type `String` de 40 caractères (`+`, `str()`, `len()`, `==`, `match`, paramètres et retours) affiché par `$Label.text`, tableaux `Array[int]`, `Array[float]` et `Array[bool]` de 32 éléments au plus avec les méthodes courantes de GDScript, tableaux en paramètre, opérateur `in`, dictionnaires à clés constantes.
+- [x] **Lot 3 · nœuds et signaux** — `@onready var hero = $Hero`, références réaffectables, nœuds en paramètre, en retour et dans `Array[Node2D]`, `null`, `get_node()` avec un chemin constant, `get_parent()`, `connect()` et `disconnect()`, `queue_free()`, `is_instance_valid()`, et `preload(...).instantiate()` sur un réservoir d’exemplaires créé à la compilation.
+- [x] **Lot 4 · fonctions** — récursion bornée à 64 appels imbriqués, valeurs par défaut des paramètres, retour annoncé par `->` et vérifié, `await` au premier niveau de `_ready()` sur un signal intégré, un signal de script, une durée ou l’image suivante.
+
+**Bilan du lot 1** — `tests/gdscript.gbs` réunit les nouveautés. `tests/gdscript.sh` le compile avec Butano en F8 et en F7. Dans mGBA, les neuf résultats rangés dans l’inventaire sont exacts, et le journal F7 affiche `partie.gbs:49 print compte · 5`. Les traces de `_ready()` étaient jusque-là effacées avant la première image, ce qui concernait aussi `Save.checkpoint()` : elles sont maintenant publiées avec la première image de la scène. Pour les neuf modèles, le C++ du jeu est identique à celui du commit 2.0.0-alpha.1 ; seules diffèrent les lignes du runtime liées aux emplacements de sauvegarde, sans effet sur la ROM sans `Save.load`.
+
+**Bilan du lot 2** — `tests/donnees.gbs` exerce les trois types de données. `tests/donnees.sh` le compile avec Butano en F8 et en F7. Dans mGBA, les dix-huit résultats rangés dans l’inventaire sont exacts, le journal F7 affiche `partie.gbs:58 print sac · 2`, et une capture montre le Label `Or` avec le texte calculé `ARI-N12 1.25`. Les fonctions C++ des données (`src/data.hpp`) ne sont ajoutées qu’aux projets qui s’en servent : pour les neuf modèles, le code du jeu reste identique à celui du commit 2.0.0-alpha.1. Les tableaux de 128 éléments de taille fixe gardent leur comportement, avec un indice négatif ramené au premier élément.
+
+**Bilan du lot 3** — `tests/noeuds.gbs` et `tests/projectile.gbs` exercent les références, les paramètres, `connect`, `disconnect`, `queue_free` et deux réservoirs, l’un de quatre exemplaires, l’autre de trois avec `@pool(3)`. `tests/noeuds.sh` compile le projet avec Butano en F8 et en F7. Dans mGBA, les dix résultats sont exacts : le second réservoir fournit trois exemplaires sur cinq demandes, les rend après trois images et les fournit de nouveau, et les huit vies de balles totalisent 24 images, preuve que chaque exemplaire réutilisé repart de ses valeurs de départ. Le journal F7 affiche `partie.gbs:65 print fin · 1` après un `disconnect`. Le nœud du runtime gagne deux champs, `freed` et `fresh` ; pour les neuf modèles, le code du jeu reste identique à celui du commit 2.0.0-alpha.1.
+
+**Bilan du lot 4** — `tests/fonctions.gbs` calcule factorielle et Fibonacci par récursion, appelle une fonction sans fin, emploie des valeurs par défaut et enchaîne trois `await`. `tests/fonctions.sh` compile le projet avec Butano en F8 et en F7. Dans mGBA, les neuf résultats sont exacts : 720, 55, 64 pour la fonction sans fin arrêtée par la garde de profondeur, 5, 7 et 14 pour les valeurs par défaut, puis les reprises après l’image suivante, après une demi-seconde à l’image 29, et après un signal émis à l’image 40. Le journal F7 affiche `partie.gbs:41 print etape · 29` depuis une étape reprise. Une fonction non récursive garde exactement son C++ d’avant.
+
+- [x] **Lot 5 · vecteurs et entrées** — type `Vector2` avec ses opérations et ses méthodes courantes, `position` et `global_position` en vecteur, `Input.get_axis` et `Input.get_vector`, noms d’actions `ui_*` de Godot, `Array[String]` et `Array[Vector2]`, dictionnaires à clé calculée, `in` et boucles sur `keys()` et `values()`.
+
+**Bilan du lot 5** — `tests/vecteurs.gbs` exerce les vecteurs, la position des nœuds, les entrées, les tableaux de textes et de vecteurs et les clés calculées. `tests/vecteurs.sh` le compile avec Butano en F8 et en F7. Dans mGBA, avec droite et bas tenus, les dix-neuf résultats sont exacts. Le premier essai a révélé que la multiplication rapide de Butano arrondit chaque facteur au 1/64 : les fonctions de Vector2 calculent désormais sur 64 bits, et le guide signale cette limite de `*`. Pour les neuf modèles, le code du jeu reste identique à celui du commit 2.0.0-alpha.1.
+
+- [x] **Lot 6 · textes** — formatage `"%03d · %s" % [a, b]` découpé à la compilation, méthodes de `String` (`length`, `to_upper`, `substr`, `find`, `replace`, `begins_with`…), `texte[i]`, `in` sur un texte, `to_int`, `to_float`, `is_valid_int` et `str` à plusieurs arguments.
+
+**Bilan du lot 6** — `tests/textes.gbs` compare dix-neuf résultats de formatage et de méthodes à leur valeur attendue en GDScript, et `tests/textes.sh` les vérifie dans mGBA. Les nouvelles formes ne s’appliquent qu’à des écritures refusées jusque-là, et les fonctions de texte restent dans `data.hpp`, ajouté seulement aux jeux qui s’en servent.
+
+- [x] **Lot 7 · découpage et journal** — `split` dans une déclaration, une affectation ou une boucle `for`, `join`, et `print` de textes, de vecteurs et de plusieurs valeurs dans le journal F7.
+
+**Bilan du lot 7** — `tests/mots.gbs` vérifie huit résultats de découpage et trois lignes du journal F7 dans mGBA. Un `print` de texte passe par le nom de l’événement, déjà rempli pendant le jeu : la structure du journal en mémoire ne change pas, et la valeur `i32::MIN` signale l’absence de nombre. Les `print` d’un nombre gardent leur forme de la 1.0.
+
+- [x] **Lot 8 · ordre libre des fonctions** — appel d’une fonction définie plus bas, depuis `_ready`, `_process` ou une autre fonction, et récursion croisée. L’appel passe par une référence C++ sans allocation (`atelier_ref`), liée une fois toutes les fonctions créées et protégée par la même garde de 64 appels.
+
+**Bilan du lot 8** — `tests/croisee.gbs` exerce la parité mutuelle, les suites de Hofstadter, une procédure croisée, une récursion croisée sans fin arrêtée par la garde, une valeur par défaut appelée en avance et la récursion simple. Ses sept résultats sont exacts dans mGBA. Une fonction appelée avant sa définition et dont on utilise la valeur doit annoncer son retour avec `->` ; le message d’erreur le propose. Après les lots 6, 7 et 8, le code du jeu des neuf modèles reste identique à celui du commit 2.0.0-alpha.1.
+
+- [x] **Lot 9 · await dans les fonctions** — une fonction qui contient `await` s’appelle seule sur une ligne de `_ready()`, ou d’une autre fonction de ce genre. Son corps est mis en ligne à la compilation, paramètres et locales renommés, chaque ligne gardant son numéro d’origine. Les locales du premier niveau de `_ready()` restent visibles après chaque `await`.
+
+**Bilan du lot 9** — `tests/attente.gbs` enchaîne deux fonctions qui attendent, dont l’une en appelle une troisième, autour d’un `await` de `_ready()`. Ses quatre résultats sont exacts dans mGBA, et le journal F7 cite la ligne 28 de la fonction mise en ligne. L’ancienne limite des locales déclarées entre deux `await` disparaît : elles sont déclarées pour toute la scène. Le code du jeu des neuf modèles reste identique à celui du commit 2.0.0-alpha.1.
+
+- [x] **Lot 10 · await dans les récepteurs** — un récepteur de signal sans paramètre peut attendre, directement ou par une fonction mise en ligne. Chaque récepteur a ses propres étapes, reprises par la boucle de jeu ; ses locales sont préfixées du nom du signal et déclarées pour toute la scène. Le même signal, reçu pendant l’attente, est ignoré.
+
+**Bilan du lot 10** — `tests/reception.gbs` émet un signal dans `_ready()`, puis de nouveau pendant l’attente du récepteur, qui appelle une fonction avec un délai. Dans mGBA, les trois résultats sont exacts et le second signal est bien ignoré ; le journal F7 cite la ligne du récepteur. Le code du jeu des neuf modèles reste identique à celui du commit 2.0.0-alpha.1.
+
+- [x] **Lot 11 · paramètres des récepteurs qui attendent** — les récepteurs de signaux conservent jusqu’à quatre paramètres numériques pendant leurs `await`, directs ou dans une fonction appelée. Chaque récepteur garde sa propre copie ; un signal reçu pendant l’attente est ignoré sans écraser ces valeurs. Un nouvel appel après la fin reçoit les nouveaux paramètres.
+
+**Bilan du lot 11** — `tests/reception-parametres.gbs` fait attendre deux récepteurs à la fois, dont un avec quatre paramètres, puis les rappelle avec de nouvelles valeurs. `tests/reception.sh` compile les scénarios avec et sans paramètres en F8 et en F7. Dans mGBA, les dix valeurs du nouveau scénario sont exactes : les émissions pendant l’attente ne remplacent pas les paramètres, les appels suivants utilisent les nouvelles valeurs et le journal F7 conserve la ligne 37. Les 128 tests Rust passent, ainsi que l’essai GTK d’animation avec enregistrement et réouverture.
+
+**Suites possibles** — `await` dans un `if` ou une boucle, multiplication exacte de `*` en option de projet, `split` dans une expression quelconque, tableaux passés à une fonction définie plus bas.
+
+**Hors périmètre proposé** — 3D, import direct de projets Godot et moteur physique de Godot. GBS reste compilé pour la GBA.

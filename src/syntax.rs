@@ -6,8 +6,20 @@ use serde::{Deserialize, Serialize};
 
 /// Catégories colorées, dans l’ordre des étiquettes du tampon.
 pub const TAGS: [&str; 14] = [
-    "keyword", "control", "declaration", "constant", "builtin", "type", "function",
-    "definition", "member", "node", "number", "string", "comment", "operator",
+    "keyword",
+    "control",
+    "declaration",
+    "constant",
+    "builtin",
+    "type",
+    "function",
+    "definition",
+    "member",
+    "node",
+    "number",
+    "string",
+    "comment",
+    "operator",
 ];
 
 /// Un thème de coloration. Seuls le nom, le fond et le texte sont
@@ -149,10 +161,23 @@ impl Theme {
     /// Nom, fond et texte présents, et toutes les couleurs lisibles.
     pub fn valid(&self) -> bool {
         let optional = [
-            &self.line, &self.selection, &self.gutter, &self.keyword, &self.control,
-            &self.declaration, &self.constant, &self.builtin, &self.types, &self.function,
-            &self.definition, &self.member, &self.node, &self.number, &self.string,
-            &self.comment, &self.operator,
+            &self.line,
+            &self.selection,
+            &self.gutter,
+            &self.keyword,
+            &self.control,
+            &self.declaration,
+            &self.constant,
+            &self.builtin,
+            &self.types,
+            &self.function,
+            &self.definition,
+            &self.member,
+            &self.node,
+            &self.number,
+            &self.string,
+            &self.comment,
+            &self.operator,
         ];
         !self.name.trim().is_empty()
             && parse(&self.background).is_some()
@@ -169,90 +194,6 @@ impl Theme {
             .collect();
         format!("atelier-{slug}")
     }
-    /// Schéma GtkSourceView : fond, marge, ligne courante, sélection,
-    /// parenthèses, espaces dessinés et mini-carte aux couleurs du thème.
-    pub fn scheme_xml(&self) -> String {
-        let esc = |s: &str| {
-            s.replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
-                .replace('"', "&quot;")
-        };
-        let (bg, fg) = (hex(&self.base()), hex(&self.text()));
-        let line = hex(&self.current_line());
-        let sel = hex(&self.selected());
-        let margin = hex(&self.margin());
-        let bracket = hex(&theme::mix(self.selected(), self.text(), 0.15));
-        format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?>
-<style-scheme id="{id}" name="{name}" version="1.0">
-  <description>Atelier GBA</description>
-  <style name="text" foreground="{fg}" background="{bg}"/>
-  <style name="selection" background="{sel}"/>
-  <style name="selection-unfocused" background="{sel}"/>
-  <style name="cursor" foreground="{fg}"/>
-  <style name="current-line" background="{line}"/>
-  <style name="line-numbers" foreground="{margin}" background="{bg}"/>
-  <style name="current-line-number" foreground="{fg}" background="{line}" bold="true"/>
-  <style name="bracket-match" background="{bracket}" bold="true"/>
-  <style name="bracket-mismatch" underline="error"/>
-  <style name="search-match" background="{sel}"/>
-  <style name="draw-spaces" foreground="{line}"/>
-  <style name="map-overlay" background="{sel}"/>
-  <style name="right-margin" foreground="{margin}"/>
-</style-scheme>
-"#,
-            id = esc(&self.scheme_id()),
-            name = esc(&self.name),
-        )
-    }
-}
-
-/// Thèmes fournis puis thèmes personnels valides (un fichier `.json` par
-/// thème, ou un tableau de thèmes). Un thème personnel du même nom remplace
-/// celui fourni.
-pub fn themes() -> Vec<Theme> {
-    let mut all: Vec<Theme> = serde_json::from_str(BUILTIN).expect("thèmes fournis");
-    let mut files: Vec<_> = fs::read_dir(themes_dir())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "json"))
-        .collect();
-    files.sort();
-    for path in files {
-        let Ok(bytes) = fs::read(&path) else { continue };
-        let found: Vec<Theme> = serde_json::from_slice::<Vec<Theme>>(&bytes)
-            .or_else(|_| serde_json::from_slice::<Theme>(&bytes).map(|t| vec![t]))
-            .unwrap_or_default();
-        for t in found.into_iter().filter(Theme::valid) {
-            all.retain(|o| o.name != t.name);
-            all.push(t);
-        }
-    }
-    all
-}
-
-pub fn themes_dir() -> std::path::PathBuf {
-    glib::user_config_dir().join("atelier-gba/themes")
-}
-
-/// Écrit les schémas GtkSourceView des thèmes et les rend visibles.
-fn install_schemes(themes: &[Theme]) {
-    let dir = glib::user_cache_dir().join("atelier-gba/styles");
-    if fs::create_dir_all(&dir).is_err() {
-        return;
-    }
-    for t in themes {
-        let _ = fs::write(dir.join(format!("{}.xml", t.scheme_id())), t.scheme_xml());
-    }
-    let manager = sourceview5::StyleSchemeManager::default();
-    let path = dir.to_string_lossy().to_string();
-    if !manager.search_path().iter().any(|p| p.as_str() == path) {
-        manager.append_search_path(&path);
-    }
-    manager.force_rescan();
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -260,181 +201,10 @@ struct Options {
     palette: String,
     size: u8,
 }
-impl Default for Options {
-    fn default() -> Self {
-        Self {
-            palette: "Système".into(),
-            size: 0,
-        }
-    }
-}
-impl Options {
-    fn path() -> std::path::PathBuf {
-        glib::user_config_dir().join("atelier-gba/editeur.json")
-    }
-    fn load() -> Self {
-        let mut o: Self = fs::read(Self::path())
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
-        if !(10..=30).contains(&o.size) {
-            o.size = 0;
-        }
-        o
-    }
-    fn save(&self) -> std::io::Result<()> {
-        let path = Self::path();
-        fs::create_dir_all(path.parent().unwrap())?;
-        gtk::gio::File::for_path(path)
-            .replace_contents(
-                &serde_json::to_vec_pretty(self)?,
-                None,
-                false,
-                gtk::gio::FileCreateFlags::PRIVATE,
-                gtk::gio::Cancellable::NONE,
-            )
-            .map_err(std::io::Error::other)?;
-        Ok(())
-    }
-}
 pub struct Style {
     options: RefCell<Options>,
     themes: RefCell<Vec<Theme>>,
     provider: gtk::CssProvider,
-}
-impl Style {
-    pub fn new() -> Rc<Self> {
-        let provider = gtk::CssProvider::new();
-        gtk::style_context_add_provider_for_display(
-            &gdk::Display::default().unwrap(),
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_USER + 2,
-        );
-        let style = Rc::new(Self {
-            options: RefCell::new(Options::load()),
-            themes: RefCell::new(vec![]),
-            provider,
-        });
-        style.reload();
-        style
-    }
-    /// Relit les thèmes personnels et régénère les schémas.
-    pub fn reload(&self) {
-        let all = themes();
-        install_schemes(&all);
-        {
-            let mut o = self.options.borrow_mut();
-            if o.palette != "Système" && !all.iter().any(|t| t.name == o.palette) {
-                o.palette = "Système".into();
-            }
-        }
-        *self.themes.borrow_mut() = all;
-        self.css();
-    }
-    pub fn names(&self) -> Vec<String> {
-        std::iter::once("Système".to_owned())
-            .chain(self.themes.borrow().iter().map(|t| t.name.clone()))
-            .collect()
-    }
-    fn current(&self) -> Option<Theme> {
-        let name = self.options.borrow().palette.clone();
-        self.themes.borrow().iter().find(|t| t.name == name).cloned()
-    }
-    fn css(&self) {
-        let o = self.options.borrow();
-        let mut css = String::new();
-        if o.size != 0 {
-            css += &format!(
-                "textview.gbs, textview.gbs text {{font-size:{}px;}}",
-                o.size
-            );
-        }
-        drop(o);
-        if let Some(t) = self.current() {
-            css += &format!(
-                "textview.gbs, textview.gbs text {{background:{bg}; color:{fg}; caret-color:{fg};}} \
-                 textview.gbs text selection {{background:{sel}; color:{fg};}}",
-                bg = hex(&t.base()),
-                fg = hex(&t.text()),
-                sel = hex(&t.selected()),
-            );
-        }
-        self.provider.load_from_data(&css);
-    }
-    /// Ctrl + molette ou Ctrl + ± : taille du texte des scripts, de 10 à 30 px,
-    /// enregistrée comme dans les préférences. `0` revient à la taille du système.
-    pub fn zoom(&self, step: i8) -> u8 {
-        let mut o = self.options.borrow_mut();
-        o.size = match step {
-            0 => 0,
-            _ => {
-                let from = if o.size == 0 { 14 } else { o.size as i16 };
-                (from + step as i16).clamp(10, 30) as u8
-            }
-        };
-        let _ = o.save();
-        let size = o.size;
-        drop(o);
-        self.css();
-        size
-    }
-    pub fn attach(self: &Rc<Self>, view: &gtk::TextView) {
-        view.add_css_class("gbs");
-        let table = view.buffer().tag_table();
-        for name in TAGS {
-            if table.lookup(name).is_none() {
-                view.buffer().create_tag(Some(name), &[]);
-            }
-        }
-        let style = self.clone();
-        view.connect_map(move |v| style.apply(v));
-        self.apply(view);
-    }
-    /// Couleurs des catégories et schéma GtkSourceView d’une vue.
-    pub fn apply(&self, view: &gtk::TextView) {
-        let chosen = self.current();
-        let palette = theme::Palette::from(view);
-        let system = |tag: &str| -> Option<RGBA> {
-            let p = &palette;
-            let tint = |c| theme::mix(c, p.fg, 0.38);
-            Some(match tag {
-                "keyword" | "control" | "declaration" => tint(p.warning),
-                "function" | "definition" => tint(p.accent),
-                "node" | "builtin" => theme::mix(p.accent, p.fg, 0.58),
-                "number" | "constant" => tint(p.success),
-                "string" => theme::mix(p.success, p.fg, 0.55),
-                "type" => theme::mix(p.warning, p.fg, 0.55),
-                "comment" => theme::mix(p.base, p.fg, 0.55),
-                _ => return None,
-            })
-        };
-        let table = view.buffer().tag_table();
-        for name in TAGS {
-            let Some(tag) = table.lookup(name) else { continue };
-            let color = match &chosen {
-                Some(t) => t.color(name),
-                None => system(name),
-            };
-            tag.set_foreground_rgba(color.as_ref());
-            let italic = name == "comment" && chosen.as_ref().is_some_and(|t| t.italic_comments);
-            tag.set_style(gtk::pango::Style::Italic);
-            tag.set_property("style-set", italic);
-            let bold = matches!(name, "keyword" | "control" | "declaration")
-                && chosen.as_ref().is_some_and(|t| t.bold_keywords);
-            tag.set_weight(700);
-            tag.set_property("weight-set", bold);
-        }
-        if let Ok(source) = view.buffer().downcast::<sourceview5::Buffer>() {
-            let id = match &chosen {
-                Some(t) => t.scheme_id(),
-                None if luminance(&palette.base) < 0.5 => "Adwaita-dark".into(),
-                None => "Adwaita".into(),
-            };
-            if let Some(scheme) = sourceview5::StyleSchemeManager::default().scheme(&id) {
-                source.set_style_scheme(Some(&scheme));
-            }
-        }
-    }
 }
 
 const SAMPLE: &str = "# Héros qui court et ramasse des pièces
@@ -453,427 +223,38 @@ func _process(delta):
     return
 ";
 
-pub fn preferences(st: &Rc<Studio>, parent: &gtk::ApplicationWindow) {
-    let win = gtk::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .destroy_with_parent(true)
-        .title("Options de l’EDI")
-        .default_width(560)
-        .default_height(620)
-        .build();
-    let panel = col(12);
-    panel.set_margin_top(18);
-    panel.set_margin_bottom(18);
-    panel.set_margin_start(18);
-    panel.set_margin_end(18);
-    win.set_child(Some(&panel));
-    panel.append(&label("Éditeur de scripts GBS", "strong"));
-    let choices = gtk::DropDown::from_strings(
-        &st.style.names().iter().map(String::as_str).collect::<Vec<_>>(),
-    );
-    choices.set_enable_search(true);
-    let initial = st.style.options.borrow().clone();
-    let select_current = {
-        let (st, choices) = (st.clone(), choices.clone());
-        move || {
-            let name = st.style.options.borrow().palette.clone();
-            let at = st.style.names().iter().position(|n| *n == name).unwrap_or(0);
-            choices.set_selected(at as u32);
-        }
-    };
-    select_current();
-    let sizes = gtk::StringList::new(&["Système"]);
-    for i in 10..=30 {
-        sizes.append(&format!("{i} px"));
-    }
-    let size = gtk::DropDown::new(Some(sizes), gtk::Expression::NONE);
-    size.set_selected(initial.size.saturating_sub(9) as u32);
-    for (title, choice) in [
-        ("Thème de coloration", &choices),
-        ("Taille du texte", &size),
-    ] {
-        let line = row(8);
-        line.append(&label(title, "option-label"));
-        line.append(&grow());
-        line.append(choice);
-        panel.append(&line);
-    }
-    let preview_view = sourceview5::View::builder()
-        .monospace(true)
-        .editable(false)
-        .left_margin(12)
-        .right_margin(12)
-        .top_margin(12)
-        .bottom_margin(12)
-        .pixels_below_lines(4)
-        .show_line_numbers(true)
-        .highlight_current_line(true)
-        .build();
-    let preview: gtk::TextView = preview_view.clone().upcast();
-    if let Ok(source) = preview.buffer().downcast::<sourceview5::Buffer>() {
-        source.set_highlight_syntax(false);
-        source.set_highlight_matching_brackets(true);
-    }
-    st.style.attach(&preview);
-    preview.buffer().set_text(SAMPLE);
-    highlight(&preview.buffer());
-    if let Some(at) = preview.buffer().iter_at_line(8) {
-        preview.buffer().place_cursor(&at);
-    }
-    panel.append(
-        &gtk::ScrolledWindow::builder()
-            .child(&preview)
-            .min_content_height(300)
-            .vexpand(true)
-            .build(),
-    );
-    let note = label(
-        "Appliqué à tous les scripts. Thèmes personnels : fichiers .json dans le dossier des thèmes, au format de l’exemple qui s’y trouve.",
-        "muted",
-    );
-    note.set_wrap(true);
-    note.set_xalign(0.);
-    note.set_max_width_chars(60);
-    panel.append(&note);
-    let actions = row(6);
-    let folder = gtk::Button::with_label("Dossier des thèmes");
-    let reload = gtk::Button::with_label("Recharger");
-    let reset = gtk::Button::with_label("Réglages système");
-    let done = gtk::Button::with_label("Fermer");
-    actions.append(&folder);
-    actions.append(&reload);
-    actions.append(&grow());
-    actions.append(&reset);
-    actions.append(&done);
-    panel.append(&actions);
-    let weak = win.downgrade();
-    done.connect_clicked(move |_| {
-        if let Some(w) = weak.upgrade() {
-            w.close()
-        }
-    });
-    let a = choices.clone();
-    let b = size.clone();
-    reset.connect_clicked(move |_| {
-        a.set_selected(0);
-        b.set_selected(0);
-    });
-    // Dossier des thèmes, avec un exemple à copier.
-    let n = note.clone();
-    folder.connect_clicked(move |_| {
-        let dir = themes_dir();
-        let example = dir.join("exemple.json.txt");
-        let written = fs::create_dir_all(&dir).and_then(|_| {
-            if example.exists() {
-                return Ok(());
-            }
-            let mut sample: Vec<Theme> = serde_json::from_str(BUILTIN).unwrap_or_default();
-            let mut t = sample.remove(0);
-            t.name = "Mon thème".into();
-            fs::write(&example, serde_json::to_vec_pretty(&t)?)
-        });
-        let uri = gtk::gio::File::for_path(&dir).uri();
-        match written.map_err(|e| e.to_string()).and_then(|_| {
-            gtk::gio::AppInfo::launch_default_for_uri(&uri, None::<&gtk::gio::AppLaunchContext>)
-                .map_err(|e| e.to_string())
-        }) {
-            Ok(()) => n.set_text(&format!(
-                "Copier exemple.json.txt en un fichier .json, le modifier, puis Recharger · {}",
-                dir.display()
-            )),
-            Err(e) => n.set_text(&format!("Dossier des thèmes inaccessible · {e}")),
-        }
-    });
-    let weak = Rc::downgrade(st);
-    let restyle = {
-        let preview = preview.clone();
-        move |st: &Rc<Studio>| {
-            st.style.css();
-            st.style.apply(&preview);
-            for view in st.scripts.borrow().values().filter_map(|v| v.upgrade()) {
-                st.style.apply(&view);
-            }
-        }
-    };
-    let (r, choice, n, select) = (restyle.clone(), choices.clone(), note.clone(), select_current.clone());
-    reload.connect_clicked(move |_| {
-        let Some(st) = weak.upgrade() else { return };
-        st.style.reload();
-        let names = st.style.names();
-        choice.set_model(Some(&gtk::StringList::new(
-            &names.iter().map(String::as_str).collect::<Vec<_>>(),
-        )));
-        select();
-        r(&st);
-        n.set_text(&format!("{} thèmes disponibles.", names.len() - 1));
-    });
-    let weak = Rc::downgrade(st);
-    let update = move |choice: &gtk::DropDown, is_size: bool| {
-        let Some(st) = weak.upgrade() else { return };
-        let index = choice.selected() as usize;
-        let names = st.style.names();
-        let mut o = st.style.options.borrow_mut();
-        if is_size {
-            o.size = if index == 0 { 0 } else { (index + 9) as u8 };
-        } else if let Some(name) = names.get(index) {
-            o.palette = name.clone();
-        }
-        match o.save() {
-            Ok(()) => note.set_text("Préférences enregistrées pour tous les projets."),
-            Err(e) => note.set_text(&format!("Enregistrement impossible · {e}")),
-        }
-        drop(o);
-        restyle(&st);
-    };
-    let change = update.clone();
-    choices.connect_selected_notify(move |c| change(c, false));
-    size.connect_selected_notify(move |c| update(c, true));
-    win.present();
-}
-
-const CONTROL: [&str; 9] = ["if", "elif", "else", "for", "while", "return", "pass", "break", "continue"];
-const DECLARATION: [&str; 6] = ["var", "func", "signal", "extends", "@export", "const"];
+const CONTROL: [&str; 12] = [
+    "if", "elif", "else", "for", "while", "return", "pass", "break", "continue", "match", "in", "await",
+];
+const DECLARATION: [&str; 10] = [
+    "var", "func", "signal", "extends", "@export", "@save", "const", "enum", "@onready", "@pool",
+];
 const KEYWORD: [&str; 4] = ["and", "or", "not", "in"];
 const CONSTANT: [&str; 3] = ["true", "false", "null"];
-const TYPE: [&str; 3] = ["bool", "int", "float"];
+const TYPE: [&str; 7] = ["bool", "int", "float", "String", "Array", "Dictionary", "Vector2"];
 const BUILTIN_WORDS: [&str; 8] = [
-    "Input", "Save", "self", "delta", "range", "change_scene", "fade_to_scene", "print",
+    "Input",
+    "Save",
+    "self",
+    "delta",
+    "range",
+    "change_scene",
+    "fade_to_scene",
+    "print",
 ];
 
 // GTK offsets count Unicode characters, not UTF-8 bytes.
-fn tokens(line: &str, mut emit: impl FnMut(&'static str, usize, usize)) {
-    let chars: Vec<_> = line.chars().collect();
-    let mut i = 0;
-    let mut previous: Option<String> = None;
-    while i < chars.len() {
-        let start = i;
-        let c = chars[i];
-        i += 1;
-        let tag = match c {
-            '#' => {
-                emit("comment", start, chars.len());
-                break;
-            }
-            '"' => {
-                while i < chars.len() {
-                    let next = chars[i];
-                    i += 1;
-                    if next == '"' {
-                        break;
-                    }
-                    if next == '\\' && i < chars.len() {
-                        i += 1;
-                    }
-                }
-                "string"
-            }
-            '$' => {
-                while i < chars.len()
-                    && (matches!(chars[i], '_' | '/')
-                        || chars[i].is_ascii_alphanumeric()
-                        || (chars[i] == '.' && matches!(chars.get(i + 1), Some('/' | '.'))))
-                {
-                    i += 1;
-                }
-                "node"
-            }
-            '0'..='9' => {
-                while i < chars.len() && chars[i].is_ascii_digit() {
-                    i += 1;
-                }
-                if chars.get(i) == Some(&'.') && chars.get(i + 1).is_some_and(|d| d.is_ascii_digit()) {
-                    i += 1;
-                    while i < chars.len() && chars[i].is_ascii_digit() {
-                        i += 1;
-                    }
-                }
-                "number"
-            }
-            '+' | '-' | '*' | '/' | '%' | '=' | '<' | '>' | '!' | '&' | '|' => {
-                while i < chars.len() && "+-*/%=<>!&|".contains(chars[i]) {
-                    i += 1;
-                }
-                "operator"
-            }
-            'a'..='z' | 'A'..='Z' | '_' | '@' => {
-                while i < chars.len() && (chars[i] == '_' || chars[i].is_ascii_alphanumeric()) {
-                    i += 1;
-                }
-                let word: String = chars[start..i].iter().collect();
-                let w = word.as_str();
-                let call = chars.get(i) == Some(&'(');
-                let after_dot = start > 0 && chars[start - 1] == '.';
-                let tag = if after_dot {
-                    Some(if call { "function" } else { "member" })
-                } else if matches!(previous.as_deref(), Some("func" | "signal" | "var" | "const")) {
-                    Some("definition")
-                } else if CONTROL.contains(&w) {
-                    Some("control")
-                } else if DECLARATION.contains(&w) {
-                    Some("declaration")
-                } else if KEYWORD.contains(&w) {
-                    Some("keyword")
-                } else if CONSTANT.contains(&w) {
-                    Some("constant")
-                } else if TYPE.contains(&w) || scene::TYPES.contains(&w) {
-                    Some("type")
-                } else if BUILTIN_WORDS.contains(&w) {
-                    Some("builtin")
-                } else if call {
-                    Some("function")
-                } else {
-                    None
-                };
-                previous = Some(word);
-                match tag {
-                    Some(t) => t,
-                    None => continue,
-                }
-            }
-            _ => continue,
-        };
-        emit(tag, start, i);
-    }
-}
-pub fn highlight(buf: &gtk::TextBuffer) {
-    let (a, b) = buf.bounds();
-    // Seules nos catégories : l’erreur, la recherche et les étiquettes de
-    // GtkSourceView restent en place.
-    for tag in TAGS {
-        buf.remove_tag_by_name(tag, &a, &b);
-    }
-    let mut offset = 0;
-    for line in buf.text(&a, &b, false).split('\n') {
-        tokens(line, |tag, start, end| {
-            buf.apply_tag_by_name(
-                tag,
-                &buf.iter_at_offset(offset + start as i32),
-                &buf.iter_at_offset(offset + end as i32),
-            )
-        });
-        offset += line.chars().count() as i32 + 1;
-    }
-}
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+mod tests;
 
-    fn kinds(line: &str) -> Vec<(&'static str, String)> {
-        let mut actual = vec![];
-        tokens(line, |kind, a, b| {
-            actual.push((kind, line.chars().skip(a).take(b - a).collect::<String>()))
-        });
-        actual
-    }
+mod preferences;
+mod scheme;
+mod tokens;
 
-    fn expect(line: &str, wanted: &[(&'static str, &str)]) {
-        let wanted: Vec<_> = wanted.iter().map(|(k, v)| (*k, v.to_string())).collect();
-        assert_eq!(kinds(line), wanted, "{line}");
-    }
+pub(crate) use self::scheme::themes_dir;
 
-    #[test]
-    fn syntax_ranges() {
-        expect(
-            "if $../Hero.play(\"été#\",12.5) >= 3: # fin",
-            &[
-                ("control", "if"),
-                ("node", "$../Hero"),
-                ("function", "play"),
-                ("string", "\"été#\""),
-                ("number", "12.5"),
-                ("operator", ">="),
-                ("number", "3"),
-                ("comment", "# fin"),
-            ],
-        );
-        expect(
-            "@export var vitesse: float = 2",
-            &[
-                ("declaration", "@export"),
-                ("declaration", "var"),
-                ("definition", "vitesse"),
-                ("type", "float"),
-                ("operator", "="),
-                ("number", "2"),
-            ],
-        );
-        expect(
-            "func _on_Hero_hurt(degats):",
-            &[("declaration", "func"), ("definition", "_on_Hero_hurt")],
-        );
-        expect(
-            "    $Hero.position.x += delta * vitesse",
-            &[
-                ("node", "$Hero"),
-                ("member", "position"),
-                ("member", "x"),
-                ("operator", "+="),
-                ("builtin", "delta"),
-                ("operator", "*"),
-            ],
-        );
-        expect("extends Platformer2D", &[("declaration", "extends"), ("type", "Platformer2D")]);
-        expect(
-            "return true and not Input.is_action_pressed(\"a\")",
-            &[
-                ("control", "return"),
-                ("constant", "true"),
-                ("keyword", "and"),
-                ("keyword", "not"),
-                ("builtin", "Input"),
-                ("function", "is_action_pressed"),
-                ("string", "\"a\""),
-            ],
-        );
-        expect("x = pieces.size()", &[("operator", "="), ("function", "size")]);
-    }
-
-    #[test]
-    fn themes_are_complete() {
-        let all: Vec<Theme> = serde_json::from_str(BUILTIN).unwrap();
-        assert!(all.len() >= 16);
-        for t in &all {
-            assert!(t.valid(), "{}", t.name);
-            for tag in ["keyword", "control", "function", "node", "number", "string", "comment"] {
-                assert!(t.color(tag).is_some(), "{} · {tag}", t.name);
-            }
-            let xml = t.scheme_xml();
-            assert!(xml.contains(&format!("id=\"{}\"", t.scheme_id())));
-            assert!(xml.contains("current-line"));
-        }
-        let mut names: Vec<_> = all.iter().map(|t| t.scheme_id()).collect();
-        names.sort();
-        names.dedup();
-        assert_eq!(names.len(), all.len());
-        let monokai = &all[0];
-        assert_eq!(monokai.scheme_id(), "atelier-monokai");
-        assert!(luminance(&monokai.base()) < 0.5);
-        assert_eq!(hex(&monokai.color("type").unwrap()), "#66d9ef");
-        let papier = all.iter().find(|t| t.name == "Papier").unwrap();
-        assert!(luminance(&papier.base()) >= 0.5);
-        // Couleurs voisines quand elles manquent.
-        assert_eq!(papier.color("control"), papier.color("keyword"));
-        assert_eq!(papier.color("constant"), papier.color("number"));
-        assert_eq!(papier.color("member"), None);
-    }
-
-    #[test]
-    fn personal_themes() {
-        let t: Theme = serde_json::from_str(
-            r##"{"name":"Ardoise","background":"#202020","foreground":"#dddddd","keyword":"#ff8800","type":"#88ccff"}"##,
-        )
-        .unwrap();
-        assert!(t.valid());
-        assert_eq!(hex(&t.color("type").unwrap()), "#88ccff");
-        assert_eq!(t.color("string"), None);
-        assert!(t.color("comment").is_some());
-        let bad: Theme = serde_json::from_str(r##"{"name":"X","background":"rouge?","foreground":"#fff"}"##).unwrap();
-        assert!(!bad.valid());
-        let unnamed: Theme = serde_json::from_str(r##"{"background":"#000","foreground":"#fff"}"##).unwrap();
-        assert!(!unnamed.valid());
-        let odd = Theme { name: "A&B <c>".into(), background: "#000".into(), foreground: "#fff".into(), ..Default::default() };
-        assert!(odd.scheme_xml().contains("name=\"A&amp;B &lt;c&gt;\""));
-    }
-}
+pub(crate) use self::preferences::preferences;
+pub(crate) use self::tokens::highlight;
+#[cfg(test)]
+use self::tokens::tokens;

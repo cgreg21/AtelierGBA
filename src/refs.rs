@@ -45,10 +45,7 @@ pub fn relative(nodes: &Value, from: &str, to: &str) -> String {
     path + &b[common..].join("/")
 }
 // GBS names are ASCII. Only substitute tokens outside strings and comments.
-fn tokens(
-    line: &str,
-    mut change: impl FnMut(&str) -> Result<String, String>,
-) -> Result<String, String> {
+fn tokens(line: &str, mut change: impl FnMut(&str) -> Result<String, String>) -> Result<String, String> {
     let b = line.as_bytes();
     let mut i = 0;
     let mut prev = 0;
@@ -86,6 +83,23 @@ fn tokens(
     }
     result.push_str(&line[prev..]);
     Ok(result)
+}
+/// `get_node("Hero/Arme")` et `$"Hero/Arme"` deviennent `$Hero/Arme`.
+pub fn node_paths(line: &str) -> String {
+    let mut out = line.to_owned();
+    for open in ["get_node(\"", "$\""] {
+        while let Some(at) = out.find(open) {
+            let rest = &out[at + open.len()..];
+            let close = if open == "$\"" { "\"" } else { "\")" };
+            let Some(end) = rest.find(close) else { break };
+            let path = &rest[..end];
+            if path.is_empty() || !path.bytes().all(|c| c.is_ascii_alphanumeric() || b"_/.".contains(&c)) {
+                break;
+            }
+            out = format!("{}${path}{}", &out[..at], &rest[end + close.len()..]);
+        }
+    }
+    out
 }
 pub fn expand(nodes: &Value, owner: &str, line: &str) -> Result<String, String> {
     tokens(line, |path| {
@@ -139,9 +153,7 @@ fn callback(p: &Value, nodes: &Value, token: &str) -> Option<(String, String)> {
         } else {
             v
         };
-        let source = p["script"][text(script_node, "script")]
-            .as_str()
-            .unwrap_or("");
+        let source = p["script"][text(script_node, "script")].as_str().unwrap_or("");
         if matches!(
             suffix,
             "timeout" | "finished" | "body_entered" | "collected" | "hurt" | "picked"
@@ -152,12 +164,7 @@ fn callback(p: &Value, nodes: &Value, token: &str) -> Option<(String, String)> {
     }
     None
 }
-pub fn plan(
-    p: &Value,
-    scene: &str,
-    next: &Value,
-    renamed: Option<(&str, &str)>,
-) -> Result<Changes, String> {
+pub fn plan(p: &Value, scene: &str, next: &Value, renamed: Option<(&str, &str)>) -> Result<Changes, String> {
     let old = &p["scene"][scene];
     let mapped = |n: &str| {
         renamed
@@ -224,11 +231,7 @@ pub fn plan(
                     conflicts.push(err(&n));
                 }
                 if dest != n {
-                    updated = updated.replacen(
-                        &format!("_on_{n}_{sig}"),
-                        &format!("_on_{dest}_{sig}"),
-                        1,
-                    );
+                    updated = updated.replacen(&format!("_on_{n}_{sig}"), &format!("_on_{dest}_{sig}"), 1);
                 }
             }
             out.push_str(&updated);
@@ -285,125 +288,15 @@ pub fn location(line: &str) -> Option<(&str, i32)> {
         .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .map_or(0, |i| i + 1);
     let name = &line[start..at];
-    let digits: String = line[at + 5..]
-        .chars()
-        .take_while(char::is_ascii_digit)
-        .collect();
+    let digits: String = line[at + 5..].chars().take_while(char::is_ascii_digit).collect();
     let n: i32 = digits.parse().ok()?;
     (n > 0 && !name.is_empty()).then_some((name, n))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{scene, script};
-    use serde_json::json;
-    #[test]
-    fn log_locations() {
-        assert_eq!(
-            location("#00042   partie.gbs:12 butin.emit  ·  0"),
-            Some(("partie", 12))
-        );
-        assert_eq!(
-            location("jardin/World · partie.gbs · ligne 4 · erreur"),
-            Some(("partie", 4))
-        );
-        assert_eq!(location("#00042   World_butin  ·  30"), None);
-        assert_eq!(location("x.gbs:0"), None);
-    }
-    fn fixture() -> Value {
-        let mut nodes = scene::empty();
-        nodes["Hero"] = scene::node("Player2D", "World");
-        nodes["Bip"] = scene::node("AudioPlayer", "Hero");
-        nodes["Other"] = scene::node("Node2D", "World");
-        nodes["World"]["script"] = "logic".into();
-        json!({"scene":{"level":nodes},"script":{"logic":"extends Node2D\nfunc _ready():\n    $Hero.x = $./Hero.x # $Hero\n    $Hero/Bip.play()\nfunc _on_Hero_hurt():\n    pass\n"}})
-    }
-    #[test]
-    fn paths() {
-        let p = fixture();
-        let t = &p["scene"]["level"];
-        assert_eq!(
-            expand(t, "Other", "$../Hero/Bip.play()").unwrap(),
-            "$Bip.play()"
-        );
-        assert!(expand(t, "World", "$../Hero.x").is_err());
-        assert_eq!(
-            expand(t, "Hero", "$./Bip.play() # $Gone").unwrap(),
-            "$Bip.play() # $Gone"
-        );
-        assert_eq!(expand(t, "World", r#""$Gone""#).unwrap(), r#""$Gone""#);
-        assert!(script::compile(&p, t, "World", p["script"]["logic"].as_str().unwrap()).is_ok());
-    }
-    #[test]
-    fn rename_and_conflict() {
-        let mut p = fixture();
-        let next = rename(&p["scene"]["level"], "Hero", "Alex").unwrap();
-        assert_eq!(next["Bip"]["parent"], "Alex");
-        let edits = plan(&p, "level", &next, Some(("Hero", "Alex"))).unwrap();
-        let src = &edits[0].after;
-        assert!(
-            src.contains("$Alex.x = $./Alex.x # $Hero")
-                && src.contains("_on_Alex_hurt")
-                && src.contains("$./Alex/Bip.play()")
-        );
-        assert!(script::compile(&p, &next, "World", src).is_ok());
-        p["scene"]["second"] = p["scene"]["level"].clone();
-        assert!(plan(&p, "level", &next, Some(("Hero", "Alex")))
-            .unwrap_err()
-            .contains("partagé"));
-    }
-    #[test]
-    fn move_delete() {
-        let p = fixture();
-        let mut next = p["scene"]["level"].clone();
-        next["Bip"]["parent"] = "Other".into();
-        assert!(plan(&p, "level", &next, None).unwrap()[0]
-            .after
-            .contains("$./Other/Bip"));
-        next.as_object_mut().unwrap().shift_remove("Bip");
-        assert!(plan(&p, "level", &next, None).is_err());
-    }
-    #[test]
-    fn error_location() {
-        assert_eq!(
-            diagnostic("Erreur · jardin/Hero · test.gbs · ligne 12 · erreur\n    pass"),
-            Some(("test", 12))
-        );
-    }
-}
+mod tests;
 
 // Translate names inside a linked scene, without changing its script resource.
-pub fn scoped(
-    p: &Value,
-    nodes: &Value,
-    owner: &str,
-    src: &str,
-    ids: &std::collections::HashMap<String, String>,
-) -> Result<String, String> {
-    let mut out = String::new();
-    for (i, line) in src.split_inclusive('\n').enumerate() {
-        let mut next = tokens(line, |path| {
-            let n = resolve(nodes, owner, path)
-                .ok_or_else(|| format!("ligne {} · Référence introuvable : ${path}", i + 1))?;
-            Ok(ids[n].clone())
-        })?;
-        let code = line.split('#').next().unwrap().trim();
-        if let Some((source, signal)) = code
-            .strip_prefix("func ")
-            .unwrap_or(code)
-            .trim_end_matches(':')
-            .strip_suffix(')')
-            .and_then(|s| s.split_once('(').map(|a| a.0))
-            .and_then(|f| callback(p, nodes, f))
-        {
-            next = next.replacen(
-                &format!("_on_{source}_{signal}"),
-                &format!("_on_{}_{signal}", ids[&source]),
-                1,
-            );
-        }
-        out.push_str(&next);
-    }
-    Ok(out)
-}
+
+mod scope;
+pub(crate) use self::scope::scoped;

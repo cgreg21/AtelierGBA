@@ -1,0 +1,2 @@
+- When changing `plugin/src/abi.rs` incompatibly, increase `ABI_VERSION` and rename `ENTRY`.
+- Keep large sprites' proportions when drawing them in a 16-pixel cell.

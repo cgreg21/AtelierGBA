@@ -2,7 +2,7 @@
 
 [Créer et terminer Les Trois Balises](BALISES.md) · [Jouer à la ROM](exemples/balises.gba) · [Rapport F8](exemples/balises-rapport.json)
 
-Version de développement. Travaillez sur une copie de vos projets importants. Les anciens éditeurs ne savent pas lire les nouveaux nœuds ni les ressources multipistes, même si le numéro de format est resté à 3.
+Version de développement. Travaillez sur une copie de vos projets importants. Cette version exige le format 4.
 
 ```sh
 cargo build --locked
@@ -32,7 +32,7 @@ Pour essayer la plateforme, sélectionner **sommet** dans le menu des projets ou
 
 Dans Orbite, appuyer sur F5 pour jouer. Attraper l’étoile à droite puis à gauche, puis appuyer sur Entrée pour recommencer.
 
-Le menu en haut à gauche ouvre un projet, crée un jeu de départ ou duplique le projet courant avec les modifications en mémoire. Chaque projet s’ouvre dans sa propre fenêtre. Orbite utilise le fichier projet.json à la racine. Les autres projets sont dans projets/<nom>/ et disposent chacun de leur fichier projet.json, de leur journal et de leur ROM. Les anciennes démos sont conservées dans `archives/demos/`. Le dossier jeu contient les fichiers générés. Les modifications directes de ces fichiers peuvent être écrasées.
+Le menu en haut à gauche ouvre un projet, crée un jeu de départ ou duplique le projet courant avec les modifications en mémoire. Chaque projet s’ouvre dans sa propre fenêtre. Chaque projet est un dossier source qui contient `projet.atelier`, ses scènes, scripts, sprites, musiques et sons. Les anciennes démos sont conservées dans `archives/demos/`. Le dossier jeu contient les fichiers générés. Les modifications directes de ces fichiers peuvent être écrasées.
 
 ## Éditeurs
 
@@ -44,7 +44,7 @@ Créer les ressources avec + dans le groupe correspondant. Choisir un sprite pou
 
 Dans la vue 2D, zoomez à la molette, glissez avec le bouton central pour déplacer la vue et cliquez sur le pourcentage pour recadrer. Tracez un rectangle depuis une zone vide ou utilisez Maj + clic pour sélectionner plusieurs objets.
 
-- Ctrl+S enregistre toutes les ressources. Fermer un onglet garde ses modifications en mémoire. Le script .gbs est stocké dans projet.json. La ROM compilée porte l’extension .gba.
+- Ctrl+S enregistre toutes les ressources. Fermer un onglet garde ses modifications en mémoire. Le script .gbs est stocké dans projet.atelier. La ROM compilée porte l’extension .gba.
 - Faites glisser un panneau par son titre pour le déplacer. Le centre crée un groupe d’onglets et les bords divisent la zone. La barre latérale commande les six panneaux. F11 agrandit l’éditeur.
 - Les onglets sont réordonnables. Ctrl+Z annule la dernière saisie dans le script.
 - F4 vérifie les scènes et scripts attachés sans compiler la ROM. F6 lance la scène ouverte sans modifier la scène initiale enregistrée. F6 écrit dans essai/essai.gba. F8 reconstruit distribution/distribution.gba depuis la scène initiale.
@@ -55,15 +55,11 @@ Dans la vue 2D, zoomez à la molette, glissez avec le bouton central pour dépla
 
 ## Développement
 
-Le code Rust se trouve dans src/. Les scènes utilisent world.rs et scene.rs, le compilateur de scripts utilise script.rs et le code GBA commun se trouve dans runtime.hpp. Le thème est dans src/theme.css. Le prototype Python est conservé dans `archives/python/` pour référence. Les captures sont regroupées dans `docs/apercus/`. Butano utilise encore ses propres outils Python lors de la compilation.
+Les services d’import, de peinture et de validation résident dans `src/services/`. Les modules GTK se trouvent dans `src/app/`, `src/editor/`, `src/resources/` et `src/world/`. Le contrôle `tests/source_size.sh` limite les fichiers de code à 400 lignes. Les scènes utilisent world.rs et scene.rs, le compilateur de scripts utilise script.rs et le code GBA commun se trouve dans runtime.hpp. Le thème est dans src/theme.css. Le prototype Python est conservé dans `archives/python/` pour référence. Les captures sont regroupées dans `docs/apercus/`. Butano utilise encore ses propres outils Python lors de la compilation.
 
 ## Format des projets
 
-`projet.json` déclare son format (clé `format`, actuellement 3). Un projet d’un format plus ancien est mis à jour à l’ouverture si l’évolution est compatible. Sinon, l’EDI crée une copie migrée avec un rapport, `migration.txt`, sans toucher à l’original. Un projet plus récent que l’EDI est refusé. La clé facultative `dossiers` range les ressources dans des dossiers virtuels du panneau Projet, sans effet sur le jeu.
-
-```sh
-./atelier-gba --project mon_jeu --migrer     # crée projets/mon_jeu_f3 et affiche le rapport
-```
+Seul le format 4 est accepté. Les modèles fournis utilisent ce format. Les projets antérieurs sont refusés sans migration. Le [guide](GUIDE.md#format-de-projet) décrit les données graphiques.
 
 ## Paquets de ressources
 

@@ -1,12 +1,12 @@
 use super::*;
 
 impl World {
-    pub(super) fn links(self: &Rc<Self>, bar: &gtk::Box) {
+    pub(super) fn links(self: &Rc<Self>, bar: &gtk::Box, tools: &gtk::Box) {
         let graph = gtk::MenuButton::builder()
             .icon_name("view-list-tree-symbolic")
             .tooltip_text("Graphe des scènes et points d’arrivée")
             .build();
-        bar.prepend(&graph);
+        tools.prepend(&graph);
         let popup = gtk::Popover::new();
         graph.set_popover(Some(&popup));
         let state = self.st.clone();
@@ -40,9 +40,7 @@ impl World {
                 let targets = col(2);
                 for (dest, marker, _) in crate::script::scene_changes(&local) {
                     let bad = p["scene"][&dest].is_null()
-                        || marker
-                            .as_ref()
-                            .is_some_and(|m| p["scene"][&dest][m].is_null());
+                        || marker.as_ref().is_some_and(|m| p["scene"][&dest][m].is_null());
                     let caption = format!(
                         "{} {dest}{}",
                         if bad { "⚠" } else { "→" },
@@ -66,7 +64,8 @@ impl World {
             .icon_name("insert-link-symbolic")
             .tooltip_text("Instancier une scène ou extraire une branche")
             .build();
-        bar.prepend(&menu);
+        bar.append(&menu);
+        self.link_menu.replace(Some(menu.clone()));
         let pop = gtk::Popover::new();
         menu.set_popover(Some(&pop));
         let form = col(7);
@@ -107,8 +106,7 @@ impl World {
                         return;
                     };
                     let id = name.text().trim().to_owned();
-                    let result =
-                        instances::insert(&a.st.data.borrow(), &a.name, &parent, &src, &id);
+                    let result = instances::insert(&a.st.data.borrow(), &a.name, &parent, &src, &id);
                     match result {
                         Err(e) => err.set_text(&e),
                         Ok(next) => {
@@ -121,8 +119,7 @@ impl World {
                             }
                             a.filter.set_text("");
                             a.choose(&id);
-                            a.st.status
-                                .set_text(&format!("Instance {id} · {src}.scene"));
+                            a.st.status.set_text(&format!("Instance {id} · {src}.scene"));
                         }
                     }
                 });
@@ -160,9 +157,8 @@ impl World {
                             }
                             a.st.refresh();
                             a.choose(&sel);
-                            a.st.status.set_text(&format!(
-                                "{source}.scene créée · Annuler conserve la source"
-                            ));
+                            a.st.status
+                                .set_text(&format!("{source}.scene créée · Annuler conserve la source"));
                         }
                     }
                 });
@@ -172,17 +168,19 @@ impl World {
         });
     }
     pub(super) fn instance_props(self: &Rc<Self>, p: &Value, v: &Value) {
+        let content = col(6);
         let name = text(v, "instance").to_string();
-        let Some(root) = order(&p["scene"][&name])
-            .ok()
-            .and_then(|n| n.into_iter().next())
-        else {
-            self.props.append(&label("Scène source absente", "son"));
-            return;
+        let resolved = match instances::inherited_nodes(p, &name) {
+            Ok(nodes) => nodes,
+            Err(error) => {
+                self.props.append(&label(&error, "son"));
+                return;
+            }
         };
-        let source = &p["scene"][&name][&root];
+        let root = order(&resolved).unwrap()[0].clone();
+        let source = &resolved[&root];
         let kind = text(source, "type");
-        let line = row(6);
+        let line = col(6);
         let open = gtk::Button::with_label(&format!("↗ {name}.scene"));
         let st = self.st.clone();
         open.connect_clicked(move |_| st.open("scene", &name));
@@ -196,7 +194,8 @@ impl World {
             w.refresh()
         });
         line.append(&reset);
-        self.props.append(&line);
+        content.append(&line);
+        self.instance_tools(v, &content);
         let mut fields = gameplay::settings(kind);
         if matches!(
             kind,
@@ -218,10 +217,7 @@ impl World {
             fields.push(("radius", "Rayon", 1, 120, 8));
         }
         if source["animation"].is_null()
-            && matches!(
-                kind,
-                "AnimatedSprite2D" | "Timer" | "Platformer2D" | "Player2D"
-            )
+            && matches!(kind, "AnimatedSprite2D" | "Timer" | "Platformer2D" | "Player2D")
         {
             fields.push(("frames", "Durée", 1, 3600, 60));
         }
@@ -233,9 +229,7 @@ impl World {
             let a = self.clone();
             let b = reset.clone();
             spin.connect_value_changed(move |spin| {
-                let mut values = a.st.data.borrow()["scene"][&a.name][&*a.selected.borrow()]
-                    ["overrides"]
-                    .clone();
+                let mut values = a.st.data.borrow()["scene"][&a.name][&*a.selected.borrow()]["overrides"].clone();
                 values[f] = spin.value_as_int().into();
                 a.set("overrides", values);
                 b.set_sensitive(true);
@@ -243,7 +237,8 @@ impl World {
             line.append(&label(title, "strong"));
             line.append(&spin);
             line.append(&label(&format!("Source · {base}"), "muted"));
-            self.props.append(&line);
+            content.append(&line);
         }
+        self.inspector.section("Instance · valeurs héritées", &content);
     }
 }

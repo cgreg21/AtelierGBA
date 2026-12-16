@@ -1,0 +1,32 @@
+extends Node2D
+var nom := "Ari"
+var score = 42
+
+func ok(a: String, b: String) -> int:
+    return 1 if a == b else 0
+
+func _ready():
+    Save.set(0, ok("Score %03d" % score, "Score 042"))
+    Save.set(1, ok("%s a %d pts" % [nom, score], "Ari a 42 pts"))
+    Save.set(2, ok("%.2f|%5d|%%" % [1.5, -7], "1.50|   -7|%"))
+    Save.set(3, ok("%05d %d" % [-42, -2.7], "-0042 -2"))
+    Save.set(4, nom.length() + len("abc"))
+    Save.set(5, ok(nom.to_upper() + nom.to_lower(), "ARIari"))
+    var phrase = "  bonjour le monde  ".strip_edges()
+    Save.set(6, ok(phrase.substr(3, 4) + phrase.left(2) + phrase.right(2), "jourbode"))
+    Save.set(7, phrase.find("le") * 10 + phrase.find("x") + 1)
+    Save.set(8, 1 if phrase.begins_with("bon") and phrase.ends_with("monde") and not phrase.contains("zz") else 0)
+    Save.set(9, 1 if "jour" in phrase and not ("nuit" in phrase) else 0)
+    Save.set(10, ok(phrase[0] + phrase[-1] + phrase[99], "be"))
+    Save.set(11, ok(phrase.replace("o", "0"), "b0nj0ur le m0nde"))
+    Save.set(12, phrase.count("o") * 10 + "ab".repeat(3).length())
+    Save.set(13, "12".to_int() + "-3.5".to_float() * 2)
+    Save.set(14, 1 if "12".is_valid_int() and not "1.5".is_valid_int() and "1.5".is_valid_float() and not "".is_valid_int() else 0)
+    Save.set(15, ok(str("x=", 3, " ", true), "x=3 true"))
+    var codes = ""
+    for i in range(nom.length()):
+        codes += nom[i] + "."
+    Save.set(16, ok(codes, "A.r.i."))
+    Save.set(17, 1 if nom.is_empty() == false and "".is_empty() else 0)
+    Save.set(18, ok("%.1f/%f" % [2.26, 0.5], "2.3/0.500"))
+    Save.checkpoint()

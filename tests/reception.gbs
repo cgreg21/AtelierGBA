@@ -1,0 +1,30 @@
+extends Node2D
+signal go
+var etapes = 0
+var image = 0
+
+func _ready():
+    go.emit()
+
+func _process(delta):
+    image += 1
+    if image == 3:
+        go.emit()
+    if image == 30:
+        Save.set(2, etapes)
+        Save.checkpoint()
+
+func _on_World_go():
+    var depart = etapes + 1
+    etapes += 1
+    await get_tree().process_frame
+    etapes += 10
+    suite(depart)
+    Save.set(0, depart)
+    print("fin", etapes)
+
+func suite(n):
+    var double = n * 2
+    await get_tree().create_timer(0.1).timeout
+    etapes += 100
+    Save.set(1, double)

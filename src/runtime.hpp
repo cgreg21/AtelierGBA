@@ -2,6 +2,10 @@
 #include "bn_keypad.h"
 #include "bn_sprite_ptr.h"
 #include "bn_sprite_item.h"
+#include "bn_sprite_affine_mat_ptr.h"
+#include "bn_sprite_double_size_mode.h"
+#include "bn_math.h"
+#include "bn_optional.h"
 #include "bn_vector.h"
 #include "bn_music.h"
 #if __has_include("bn_music_items.h")
@@ -18,6 +22,8 @@ struct Node {
     int radius,frames;
     int elapsed=0;
     bool timeout=false;
+    // queue_free() et exemplaires de preload : libre, puis tout juste instancié.
+    bool freed=false,fresh=false;
     bn::fixed wx() const { return parent ? parent->wx()+x : x; }
     bn::fixed wy() const { return parent ? parent->wy()+y : y; }
     bool shown() const { return visible && (!parent || parent->shown()); }
@@ -48,6 +54,10 @@ struct Node {
     }
     bool grounded=false;
     int vy4=0,subpixel=0,grace=0,queued=0;
+    // Transformation d’un sprite, comme Node2D de Godot : rotation_degrees (sens
+    // horaire), scale.x et scale.y, flip_h et flip_v. Propres au nœud, non héritées.
+    bn::fixed rotation=0,scale_x=1,scale_y=1;
+    bool flip_h=false,flip_v=false;
     bool blocked(const Node& map,const unsigned* rows,int columns,int height,const unsigned* ledges,bool falling) const {
         if(!map.shown())return false;
         int px=(wx()-map.wx()).floor_integer()+120;
@@ -165,6 +175,60 @@ template<int N> struct Pieces {
             part.set_visible(visible);
         }
     }
+    // Rotation et échelle : une matrice affine partagée par les morceaux, créée
+    // seulement quand il en faut une (32 au plus sur la GBA), et les morceaux
+    // replacés autour du centre. Sans matrice libre, le sprite reste droit.
+    bn::optional<bn::sprite_affine_mat_ptr> mat;
+    static bn::fixed clamp_scale(bn::fixed s){return s<bn::fixed(0.1)?bn::fixed(0.1):(s>bn::fixed(7.9)?bn::fixed(7.9):s);}
+    void place(bn::fixed x,bn::fixed y,const Node& n){
+        bool shown=n.shown();
+        int deg=n.rotation.round_integer()%360;
+        if(deg<0)deg+=360;
+        bn::fixed sx=clamp_scale(n.scale_x),sy=clamp_scale(n.scale_y);
+        bool affine=deg!=0 || sx!=1 || sy!=1;
+        if(affine && !mat){
+            mat=bn::sprite_affine_mat_ptr::create_optional();
+            if(mat){
+                for(auto& part:parts){
+                    part.set_affine_mat(*mat);
+                    part.set_double_size_mode(bn::sprite_double_size_mode::ENABLED);
+                }
+            }
+        }else if(!affine && mat){
+            for(auto& part:parts){
+                part.remove_affine_mat();
+                part.set_double_size_mode(bn::sprite_double_size_mode::DISABLED);
+            }
+            mat.reset();
+        }
+        if(mat){
+            // Butano tourne dans le sens trigonométrique : l’angle est inversé.
+            mat->set_rotation_angle(deg?360-deg:0);
+            mat->set_horizontal_scale(sx);
+            mat->set_vertical_scale(sy);
+            mat->set_horizontal_flip(n.flip_h);
+            mat->set_vertical_flip(n.flip_v);
+        }else{
+            deg=0;sx=1;sy=1;
+            for(auto& part:parts){
+                part.set_horizontal_flip(n.flip_h);
+                part.set_vertical_flip(n.flip_v);
+            }
+        }
+        bn::fixed c=bn::degrees_lut_cos(deg),s=bn::degrees_lut_sin(deg);
+        int reach=(w>h?w:h)*(sx>sy?sx:sy).ceil_integer();
+        for(int k=0;k<N;++k){
+            bn::fixed ox=-w/2+pw/2+(k%cols)*pw;
+            bn::fixed oy=-h/2+ph/2+(k/cols)*ph;
+            if(n.flip_h)ox=-ox;
+            if(n.flip_v)oy=-oy;
+            ox*=sx;oy*=sy;
+            bn::fixed px=x+ox*c-oy*s;
+            bn::fixed py=y+ox*s+oy*c;
+            parts[k].set_position(px,py);
+            parts[k].set_visible(shown && px>-120-reach && px<120+reach && py>-80-reach && py<80+reach);
+        }
+    }
     void place(bn::fixed x,bn::fixed y,bool shown){
         for(int k=0;k<N;++k){
             bn::fixed px=x-w/2+pw/2+(k%cols)*pw;
@@ -216,6 +280,14 @@ struct Record { unsigned magic; int score; unsigned check; };
     }
 }
 
+// Save slots: slot n keeps its progress at n*1024+12 and its inventory at n*1024+412.
+// Without Save.load, SAVE_BASE is the constant 0 and the code is unchanged.
+#ifdef ATELIER_SLOTS
+static int save_base=0;
+#define SAVE_BASE save_base
+#else
+#define SAVE_BASE 0
+#endif
 // The first twelve SRAM bytes retain the original Record layout.
 struct Progress {
     unsigned magic, layout, scene;
@@ -250,11 +322,11 @@ static Progress progress;
 static int save_request=0;
 static bool writable=true;
 [[maybe_unused]] static int resume_game(unsigned layout,int first){
-    bn::sram::read_offset(progress,12);
+    bn::sram::read_offset(progress,SAVE_BASE+12);
     if(progress.magic==0x50524731u && (progress.scene<32 || progress.scene==0xffffffffu) && progress.check==progress.checksum()){
         if(progress.layout==layout){
             Inventory stored;
-            bn::sram::read_offset(stored,412);
+            bn::sram::read_offset(stored,SAVE_BASE+412);
             if(stored.magic==inventory.magic && stored.check==stored.checksum()){
                 inventory=stored;has_inventory=true;
             }else if(stored.magic!=0xffffffffu && stored.magic!=0u){writable=false;}
@@ -285,12 +357,27 @@ static bool writable=true;
         Record r{0x41474237u,best_score(),0u};
         r.check=r.magic^unsigned(r.score);
         bn::sram::write(r);
-        bn::sram::write_offset(progress,12);
+        bn::sram::write_offset(progress,SAVE_BASE+12);
         for(int value:inventory.values)if(value)has_inventory=true;
         if(has_inventory){
             inventory.check=inventory.checksum();
-            bn::sram::write_offset(inventory,412);
+            bn::sram::write_offset(inventory,SAVE_BASE+412);
         }
     }
     save_request=0;
 }
+#ifdef ATELIER_SLOTS
+static unsigned save_layout=0;
+static bool slots_locked=false;
+// Save.load(n, "scène") : reprend l’emplacement n, ou commence à first s’il est vide.
+static int load_slot(int n,int first){
+    if(slots_locked)return first;
+    save_base=n*1024;writable=true;has_inventory=false;inventory=Inventory{};
+    return resume_game(save_layout,first);
+}
+static bool slot_used(int n){
+    Progress p;
+    bn::sram::read_offset(p,n*1024+12);
+    return p.magic==0x50524731u && p.layout==save_layout && p.scene<32 && p.check==p.checksum();
+}
+#endif

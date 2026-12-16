@@ -1,0 +1,34 @@
+extends Node2D
+var journal = 0
+var etapes = 0
+
+func _ready():
+    var base = 10
+    patienter(2, base)
+    Save.set(1, etapes)
+    clignoter()
+    var fin = 7
+    await get_tree().process_frame
+    Save.set(2, fin + base)
+    Save.set(3, journal)
+    Save.checkpoint()
+
+func patienter(n: int, depart = 0):
+    var total = depart + n
+    await get_tree().process_frame
+    total += 1
+    etapes = total
+    await get_tree().create_timer(0.1).timeout
+    journal += 1
+    doubler(total)
+
+func doubler(valeur):
+    var x = valeur * 2
+    await get_tree().process_frame
+    print("double", x)
+    Save.set(0, x)
+
+func clignoter():
+    journal += 10
+    await get_tree().process_frame
+    journal += 100
