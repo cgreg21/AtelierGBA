@@ -165,7 +165,7 @@ impl Ui {
             for ch in 0..s.channels {
                 let x = x0 + ch as f64 * chw;
                 let muted = self.mute.get() >> ch & 1 == 1;
-                let [note, inst, vol, fx, param] = pat.get(row, ch);
+                let [note, inst, ..] = pat.get(row, ch);
                 if row == self.row.get() && ch == self.ch.get() {
                     let (off, len) = FIELDS[self.field.get()];
                     crate::editor::color(c, theme::rgb(palette.accent));
@@ -189,19 +189,6 @@ impl Ui {
                         "··".into()
                     } else {
                         format!("{inst:02X}")
-                    },
-                );
-                paint(c, theme::rgb(palette.success), vol == 0);
-                text(c, x + 7. * cw, y, &volume_text(vol));
-                paint(c, theme::rgb(palette.warning), fx == 0 && param == 0);
-                text(
-                    c,
-                    x + 10. * cw,
-                    y,
-                    &if fx == 0 && param == 0 {
-                        "···".into()
-                    } else {
-                        format!("{}{param:02X}", module::effect_char(fx))
                     },
                 );
                 crate::editor::color(c, palette.shade(0.2));
@@ -255,9 +242,10 @@ impl Ui {
             .set((self.row.get() as isize + row).clamp(0, rows - 1) as usize);
         if field != 0 {
             let channels = self.song.borrow().channels as isize;
-            let pos = (self.ch.get() as isize * 8 + self.field.get() as isize + field).clamp(0, channels * 8 - 1);
-            self.ch.set(pos as usize / 8);
-            self.field.set(pos as usize % 8);
+            let n = FIELDS.len() as isize;
+            let pos = (self.ch.get() as isize * n + self.field.get() as isize + field).clamp(0, channels * n - 1);
+            self.ch.set(pos as usize / n as usize);
+            self.field.set(pos as usize % n as usize);
         }
         self.moved();
     }
@@ -274,6 +262,30 @@ impl Ui {
         let chars = (rel - ch as f64 * self.chw()) / self.cw.get();
         let field = FIELDS.iter().rposition(|(off, _)| chars >= *off - 0.5).unwrap_or(0);
         (row, ch, field)
+    }
+    /// Clic sur une case : pose la note du clavier (octave courante, instrument choisi), ou la retire.
+    pub(super) fn toggle(self: &Rc<Self>) {
+        let (p, row, ch) = (self.pattern(), self.row.get(), self.ch.get());
+        let note = self.octave.get() * 12 + 1;
+        let inst = self.inst.get() as u8;
+        let has = self.song.borrow().instruments.len() > 0;
+        let on = self.song.borrow().patterns[p].get(row, ch)[0] != 0;
+        self.edit(|s| {
+            let mut c = s.patterns[p].get(row, ch);
+            if on {
+                c[0] = 0;
+                c[1] = 0;
+            } else {
+                c[0] = note;
+                if has {
+                    c[1] = inst;
+                }
+            }
+            s.patterns[p].set(row, ch, c);
+        });
+        if !on {
+            self.hear(note, inst as usize);
+        }
     }
     pub(super) fn set_cell(self: &Rc<Self>, f: impl FnOnce(&mut [u8; 5], &Song)) {
         let (p, row, ch) = (self.pattern(), self.row.get(), self.ch.get());

@@ -180,6 +180,9 @@ impl Ui {
             ui.row.set(row);
             ui.ch.set(ch);
             ui.field.set(field);
+            if !shift {
+                ui.toggle();
+            }
             ui.area.queue_draw();
         });
         let ui = self.clone();
@@ -216,20 +219,6 @@ impl Ui {
             area.grab_focus();
         });
         page
-    }
-}
-pub(super) fn volume_text(v: u8) -> String {
-    match v {
-        0 => "··".into(),
-        0x10..=0x50 => format!("{:02X}", v - 0x10),
-        _ => format!(
-            "{}{:X}",
-            ['-', '+', 'd', 'u', 'S', 'V', 'P', 'L', 'R', 'M']
-                .get((v >> 4) as usize - 6)
-                .copied()
-                .unwrap_or('?'),
-            v & 15
-        ),
     }
 }
 pub(super) fn clear(w: &impl IsA<gtk::Widget>) {

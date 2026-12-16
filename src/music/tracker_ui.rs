@@ -5,18 +5,9 @@ use crate::module::{self, Song, KEY_OFF, MAX_CHANNELS};
 use gtk::cairo;
 use std::time::Instant;
 
-/// Champs d’une case : position et largeur en caractères dans « C-4 01 40 A0F ».
-const FIELDS: [(f64, f64); 8] = [
-    (0., 3.),
-    (4., 1.),
-    (5., 1.),
-    (7., 1.),
-    (8., 1.),
-    (10., 1.),
-    (11., 1.),
-    (12., 1.),
-];
-const CHARS: f64 = 13.;
+/// Champs d’une case : note et instrument, comme « C-4 01 ». Volume et effets sont retirés de la vue.
+const FIELDS: [(f64, f64); 2] = [(0., 3.), (4., 2.)];
+const CHARS: f64 = 7.;
 const LH: f64 = 18.;
 /// Clavier piano de FastTracker 2, par touche physique : même place en AZERTY et QWERTY.
 const PIANO: [(u32, u8); 34] = [
@@ -154,4 +145,4 @@ mod instruments;
 mod keyboard;
 mod layout;
 mod playback;
-use self::layout::{clear, volume_text};
+use self::layout::clear;

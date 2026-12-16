@@ -26,10 +26,10 @@ impl Ui {
             Key::End => self.go(rows, 0, shift),
             Key::Left => self.go(0, -1, shift),
             Key::Right => self.go(0, 1, shift),
-            Key::Tab => self.go(0, 8 - self.field.get() as isize, false),
+            Key::Tab => self.go(0, FIELDS.len() as isize - self.field.get() as isize, false),
             Key::ISO_Left_Tab => self.go(
                 0,
-                -(self.field.get() as isize) - if self.field.get() == 0 { 8 } else { 0 },
+                -(self.field.get() as isize) - if self.field.get() == 0 { FIELDS.len() as isize } else { 0 },
                 false,
             ),
             Key::Escape => {
@@ -72,11 +72,11 @@ impl Ui {
                 }
                 _ => return glib::Propagation::Proceed,
             },
-            _ => return self.type_key(keyval, code),
+            _ => return self.type_key(code),
         }
         glib::Propagation::Stop
     }
-    pub(super) fn type_key(self: &Rc<Self>, keyval: gdk::Key, code: u32) -> glib::Propagation {
+    pub(super) fn type_key(self: &Rc<Self>, code: u32) -> glib::Propagation {
         let field = self.field.get();
         if field == 0 {
             let note = if code == KEY_OFF_CODE {
@@ -103,52 +103,21 @@ impl Ui {
             self.advance();
             return glib::Propagation::Stop;
         }
+        // Champ instrument : un chiffre de 0 à 9 choisit l’instrument de la case, puis on descend.
         let digit = match code {
-            10..=18 => Some(code as u8 - 9),
+            10..=18 => Some(code as usize - 9),
             19 => Some(0),
             _ => None,
-        }
-        .or_else(|| {
-            let ch = keyval.to_unicode()?.to_ascii_lowercase();
-            ch.to_digit(36).map(|d| d as u8)
-        });
+        };
         let Some(d) = digit else {
             return glib::Propagation::Proceed;
         };
-        if field != 5 && d > 15 {
+        let count = self.song.borrow().instruments.len();
+        if d > count {
             return glib::Propagation::Proceed;
         }
-        self.set_cell(|c, s| match field {
-            1 | 2 => {
-                let v = if field == 1 {
-                    d << 4 | (c[1] & 15)
-                } else {
-                    (c[1] & 0xf0) | d
-                };
-                c[1] = v.min(s.instruments.len() as u8);
-            }
-            3 | 4 => {
-                let cur = if (0x10..=0x50).contains(&c[2]) { c[2] - 0x10 } else { 0 };
-                let v = if field == 3 {
-                    d << 4 | (cur & 15)
-                } else {
-                    (cur & 0xf0) | d
-                };
-                c[2] = 0x10 + v.min(64);
-            }
-            5 => c[3] = d,
-            6 => c[4] = d << 4 | (c[4] & 15),
-            _ => c[4] = (c[4] & 0xf0) | d,
-        });
-        // Premier chiffre : on passe au second ; second chiffre : ligne suivante.
-        match field {
-            1 | 3 | 5 | 6 => self.field.set(field + 1),
-            2 | 4 | 7 => {
-                self.field.set(if field == 7 { 5 } else { field - 1 });
-                self.advance();
-            }
-            _ => (),
-        }
+        self.set_cell(|c, _| c[1] = d as u8);
+        self.advance();
         self.area.queue_draw();
         glib::Propagation::Stop
     }
