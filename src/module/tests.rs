@@ -31,7 +31,6 @@ fn song_json_and_checks() {
     assert!(check(&bad).is_err());
     assert_eq!(note_name(49), "C-4");
     assert_eq!(note_name(58), "A-4");
-    assert_eq!(effect_char(15), 'F');
 }
 #[test]
 fn xm_roundtrip() {

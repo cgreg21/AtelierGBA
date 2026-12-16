@@ -177,9 +177,6 @@ pub fn note_name(n: u8) -> String {
         n => format!("{}{}", NAMES[(n as usize - 1) % 12], (n - 1) / 12),
     }
 }
-pub fn effect_char(fx: u8) -> char {
-    std::char::from_digit(fx as u32, 36).unwrap_or('?').to_ascii_uppercase()
-}
 
 // ---------------------------------------------------------------- instruments
 

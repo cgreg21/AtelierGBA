@@ -1,6 +1,7 @@
 //! Trois voix MOD, canal quatre réservé au tempo et aux sauts de motif.
 use super::*;
 pub(crate) use crate::services::tracker_format::*;
+#[cfg(test)]
 use serde_json::json;
 #[test]
 fn three_tracks() {
