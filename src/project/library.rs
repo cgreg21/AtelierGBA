@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_owned()
 }
+fn projects() -> PathBuf {
+    root().join("projets")
+}
 pub fn folder(name: &str) -> io::Result<PathBuf> {
-    if !valid(name) {
-        return Err(io::Error::other("Nom de projet invalide"));
-    }
-    Ok(root().join("projets").join(name))
+    crate::services::projects::folder_in(&projects(), name)
 }
 fn starter() -> Value {
     let mut p: Value = serde_json::from_str(include_str!("../../tests/orbite.json")).unwrap();
@@ -24,11 +24,7 @@ fn starter() -> Value {
     p
 }
 fn create(name: &str, p: &Value) -> io::Result<()> {
-    project::validate(p).map_err(io::Error::other)?;
-    let path = folder(name)?;
-    fs::create_dir_all(root().join("projets"))?;
-    fs::create_dir(&path)?;
-    disk::create(&path, p)
+    crate::services::projects::create_in(&projects(), name, p).map(|_| ())
 }
 fn open(name: &str) -> io::Result<()> {
     let p = disk::load(&folder(name)?)?;
@@ -207,17 +203,12 @@ pub fn restore_snapshot(name: &str) -> io::Result<()> {
     create(name, &recovery::latest(Path::new("."))?)
 }
 pub fn rescue() -> io::Result<()> {
-    let name = (1..)
-        .map(|i| format!("secours{i}"))
-        .find(|n| !root().join("projets").join(n).exists())
-        .unwrap();
+    let name = crate::services::projects::rescue_name(&projects());
     restore_snapshot(&name)?;
     open(&name)
 }
 pub fn recover(name: &str) -> io::Result<()> {
-    let p = recovery::previous(Path::new("."))
-        .map_err(|e| io::Error::other(format!("Version précédente indisponible · {e}")))?;
-    create(name, &p)
+    crate::services::projects::recover_in(&projects(), name, Path::new(".")).map(|_| ())
 }
 /// Modèles proposés à la création d’un projet, au format courant.
 pub const TEMPLATES: [&str; 10] = [
