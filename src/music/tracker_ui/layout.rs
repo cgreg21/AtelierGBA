@@ -87,7 +87,7 @@ impl Ui {
         page.append(&bar);
         page.append(&second);
         let help = label(
-            "Clavier piano : rangées Z–M et Q–U (une octave chacune) · ² relâche · Suppr efface · Inser / Retour arrière décalent · Maj+flèches sélectionnent · Ctrl+C/X/V · Ctrl+↑/↓ transposent · Espace joue",
+            "Clic sur une case : pose ou retire la note · Clavier piano : rangées Z–M et Q–U (une octave chacune) · ² relâche · Suppr efface · Inser / Retour arrière décalent · Maj+flèches sélectionnent · Ctrl+C/X/V · Ctrl+↑/↓ transposent · Espace joue",
             "hint",
         );
         help.set_wrap(true);
