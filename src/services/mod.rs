@@ -28,3 +28,5 @@ pub mod schema;
 pub mod recent_projects;
 pub mod packages;
 pub mod plugin_registry;
+pub mod build_progress;
+pub mod save_format;
