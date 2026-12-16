@@ -43,17 +43,6 @@ impl Ui {
             7.,
             4.,
         );
-        self.spin(&bar, "Pas", "Lignes sautées après chaque saisie", "step", 0., 16., 1.);
-        bar.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-        self.spin(
-            &bar,
-            "Vitesse",
-            "Ticks par ligne, 6 par défaut",
-            "speed",
-            1.,
-            31.,
-            speed,
-        );
         self.spin(
             &bar,
             "BPM",
@@ -63,8 +52,20 @@ impl Ui {
             255.,
             bpm,
         );
+        // Réglages rarement utiles : repliés pour ne pas encombrer la barre.
+        let advanced = row(4);
+        self.spin(&advanced, "Pas", "Lignes sautées après chaque saisie", "step", 0., 16., 1.);
         self.spin(
-            &bar,
+            &advanced,
+            "Vitesse",
+            "Ticks par ligne, 6 par défaut",
+            "speed",
+            1.,
+            31.,
+            speed,
+        );
+        self.spin(
+            &advanced,
             "Pistes",
             &format!("Butano en mixe {MAX_CHANNELS} au plus ; chacune coûte du temps processeur"),
             "channels",
@@ -72,6 +73,9 @@ impl Ui {
             MAX_CHANNELS as f64,
             channels,
         );
+        let expander = gtk::Expander::new(Some("Avancé"));
+        expander.set_child(Some(&advanced));
+        bar.append(&expander);
         let second = bar;
         let bar = first;
         let import = gtk::Button::with_label("Importer…");
@@ -86,12 +90,12 @@ impl Ui {
         bar.append(&export);
         page.append(&bar);
         page.append(&second);
-        let help = label(
-            "Clic sur une case : pose ou retire la note · Clavier piano : rangées Z–M et Q–U (une octave chacune) · ² relâche · Suppr efface · Inser / Retour arrière décalent · Maj+flèches sélectionnent · Ctrl+C/X/V · Ctrl+↑/↓ transposent · Espace joue",
-            "hint",
-        );
+        let help = label("Clic : poser ou retirer une note · Glisser une note : la déplacer · Bord droit : l’étirer · Espace : jouer · Ctrl+Z : annuler", "hint");
         help.set_wrap(true);
         help.set_xalign(0.);
+        help.set_tooltip_text(Some(
+            "Clavier piano : rangées Z–M et Q–U (une octave chacune) · ² relâche · Suppr efface · Inser / Retour arrière décalent · Maj+flèches sélectionnent · Ctrl+C/X/V · Ctrl+↑/↓ transposent · Espace joue",
+        ));
         page.append(&help);
 
         let side = col(6);
@@ -180,9 +184,9 @@ impl Ui {
             ui.row.set(row);
             ui.ch.set(ch);
             ui.field.set(field);
-            if !shift {
-                ui.toggle();
-            }
+            // Bord droit d’une case : étirer la note ; sinon la case est déplacée ou basculée au relâchement.
+            let in_cell = (x - ui.x0()) - ch as f64 * ui.chw();
+            ui.grab_begin(row, ch, in_cell > ui.chw() - drag::EDGE);
             ui.area.queue_draw();
         });
         let ui = self.clone();
@@ -192,12 +196,23 @@ impl Ui {
             }
             let Some((x, y)) = g.start_point() else { return };
             let (row, ch, _) = ui.at(x + dx, y + dy);
+            if ui.grab.get() != drag::Grab::None {
+                ui.grab_update(row, ch);
+                ui.area.queue_draw();
+                return;
+            }
             if ui.anchor.get().is_none() {
                 ui.anchor.set(Some((ui.row.get(), ui.ch.get())));
             }
             ui.row.set(row);
             ui.ch.set(ch);
             ui.area.queue_draw();
+        });
+        let ui = self.clone();
+        drag.connect_drag_end(move |g, dx, dy| {
+            let moved = dx.abs() + dy.abs() >= 4.;
+            let shift = g.current_event_state().contains(gdk::ModifierType::SHIFT_MASK);
+            ui.grab_end(moved, shift);
         });
         self.area.add_controller(drag);
 

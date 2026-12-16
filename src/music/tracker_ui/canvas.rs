@@ -1,5 +1,26 @@
 use super::*;
 
+/// Couleur stable par instrument : même instrument, même teinte ; sans instrument, gris.
+fn inst_color(inst: u8) -> (f64, f64, f64) {
+    if inst == 0 {
+        return (0.6, 0.6, 0.6);
+    }
+    let h = (inst as f64 * 137.508) % 360.;
+    let (s, l): (f64, f64) = (0.6, 0.6);
+    let c = (1. - (2. * l - 1.).abs()) * s;
+    let x = c * (1. - ((h / 60.) % 2. - 1.).abs());
+    let m = l - c / 2.;
+    let (r, g, b) = match (h / 60.) as u32 {
+        0 => (c, x, 0.),
+        1 => (x, c, 0.),
+        2 => (0., c, x),
+        3 => (0., x, c),
+        4 => (x, 0., c),
+        _ => (c, 0., x),
+    };
+    (r + m, g + m, b + m)
+}
+
 impl Ui {
     pub(super) fn pattern(&self) -> usize {
         let s = self.song.borrow();
@@ -166,6 +187,14 @@ impl Ui {
                 let x = x0 + ch as f64 * chw;
                 let muted = self.mute.get() >> ch & 1 == 1;
                 let [note, inst, ..] = pat.get(row, ch);
+                // Une note tient jusqu’à la note suivante ou une fin (KEY_OFF) : la barre montre sa durée.
+                if let Some(held) = self.held(self.pattern(), row, ch) {
+                    let (r, g, b) = inst_color(held);
+                    let (alpha, height) = if note != 0 { (0.7, LH - 2.) } else { (0.3, LH) };
+                    c.set_source_rgba(r, g, b, alpha * if muted { 0.4 } else { 1. });
+                    c.rectangle(x, y + if note != 0 { 1. } else { 0. }, chw - 8., height);
+                    c.fill().ok();
+                }
                 if row == self.row.get() && ch == self.ch.get() {
                     let (off, len) = FIELDS[self.field.get()];
                     crate::editor::color(c, theme::rgb(palette.accent));
@@ -263,27 +292,49 @@ impl Ui {
         let field = FIELDS.iter().rposition(|(off, _)| chars >= *off - 0.5).unwrap_or(0);
         (row, ch, field)
     }
-    /// Clic sur une case : pose la note du clavier (octave courante, instrument choisi), ou la retire.
+    /// Instrument de la note qui sonne sur cette case, ou None si la voie est silencieuse.
+    pub(super) fn held(&self, p: usize, row: usize, ch: usize) -> Option<u8> {
+        let s = self.song.borrow();
+        let pat = &s.patterns[p];
+        for r in (0..=row).rev() {
+            let c = pat.get(r, ch);
+            if c[0] == KEY_OFF {
+                return None;
+            }
+            if c[0] != 0 {
+                return Some(c[1]);
+            }
+        }
+        None
+    }
+    /// Clic sur une case : vide → nouvelle note ; note ou fin → effacée ;
+    /// case d’une note qui sonne → la note s’arrête ici.
     pub(super) fn toggle(self: &Rc<Self>) {
         let (p, row, ch) = (self.pattern(), self.row.get(), self.ch.get());
+        let cell = self.song.borrow().patterns[p].get(row, ch);
+        let ends_here = cell[0] == 0 && self.held(p, row, ch).is_some();
         let note = self.octave.get() * 12 + 1;
         let inst = self.inst.get() as u8;
         let has = self.song.borrow().instruments.len() > 0;
-        let on = self.song.borrow().patterns[p].get(row, ch)[0] != 0;
+        let mut placed = false;
         self.edit(|s| {
             let mut c = s.patterns[p].get(row, ch);
-            if on {
+            if c[0] != 0 {
                 c[0] = 0;
+                c[1] = 0;
+            } else if ends_here {
+                c[0] = KEY_OFF;
                 c[1] = 0;
             } else {
                 c[0] = note;
                 if has {
                     c[1] = inst;
                 }
+                placed = true;
             }
             s.patterns[p].set(row, ch, c);
         });
-        if !on {
+        if placed {
             self.hear(note, inst as usize);
         }
     }

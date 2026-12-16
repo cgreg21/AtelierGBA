@@ -78,6 +78,10 @@ struct Ui {
     playing: Cell<Option<(usize, usize)>>,
     generation: Cell<u32>,
     cw: Cell<f64>,
+    grab: Cell<drag::Grab>,
+    grab_start: Cell<(usize, usize)>,
+    grab_snap: RefCell<Option<Song>>,
+    grab_moved: Cell<bool>,
 }
 
 pub fn page(st: &Rc<Studio>, name: &str) -> gtk::Box {
@@ -120,6 +124,10 @@ pub fn page(st: &Rc<Studio>, name: &str) -> gtk::Box {
         playing: Cell::new(None),
         generation: Cell::new(0),
         cw: Cell::new(8.),
+        grab: Cell::new(drag::Grab::None),
+        grab_start: Cell::new((0, 0)),
+        grab_snap: RefCell::new(None),
+        grab_moved: Cell::new(false),
     });
     ui.build(name)
 }
@@ -141,6 +149,7 @@ impl Ui {
 }
 
 mod canvas;
+mod drag;
 mod instruments;
 mod keyboard;
 mod layout;
