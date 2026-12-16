@@ -1,14 +1,8 @@
 //! Glisser une ressource du panneau Système de fichiers sur un nœud, comme dans Godot :
 //! une scène s’instancie dessous, un script s’attache, un sprite ou un son devient sa ressource.
+use crate::services::drop_payload::*;
 use super::*;
 
-/// Contenu glissé depuis le panneau : `genre:nom`, par exemple `scene:victoire`.
-pub fn payload(kind: &str, name: &str) -> String {
-    format!("atelier:{kind}:{name}")
-}
-fn parse(s: &str) -> Option<(&str, &str)> {
-    s.strip_prefix("atelier:")?.split_once(':')
-}
 
 impl World {
     /// Ligne `n` de l’arbre : surlignée au survol, reçoit la ressource déposée.

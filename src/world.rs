@@ -5,7 +5,7 @@ mod create;
 mod drop;
 mod gizmo;
 mod inherit;
-pub use drop::payload;
+pub(crate) use crate::services::drop_payload::payload;
 pub use inherit::new_inherited;
 mod inspector;
 mod links;
