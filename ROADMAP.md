@@ -1,3 +1,5 @@
+> **Mise à jour** : les anciens projets (`projets/`, `projet.json`) et leurs scripts `tests/*.sh` ont été supprimés, ainsi que les formats anciens. Les mentions de ces projets et scripts ci-dessous décrivent l’état historique.
+
 # Atelier GBA — Feuille de route et validation 1.0
 
 Version actuelle 1.0.0. [Feuille de route vers la version 2.0](ROADMAP-V2.md)

@@ -22,15 +22,8 @@ Lancer Atelier GBA depuis le menu des applications ou avec `./atelier-gba`.
 
 Pour essayer **Aventure**, créez un projet avec ce modèle, lancez F5 et allez à droite. Au Bosquet, ramassez une pièce puis relancez F5 pour vérifier la reprise.
 
-Pour les autres modèles, saisissez un nom dans le menu des projets puis choisissez **Patrouille** pour essayer les scènes liées ou **Plateforme** pour les animations repos, marche et saut. Ces modèles créent des projets indépendants. Les projets existants conservent leurs ressources.
+Pour les autres modèles, saisissez un nom dans le menu des projets puis choisissez **Patrouille** pour essayer les scènes liées ou **Plateforme** pour les animations repos, marche et saut. Ces modèles créent des projets indépendants.
 
-Dans **luciole**, récupérer trois pièces et éviter les deux ennemis. Le record est conservé dans jeu/jeu.sav, propre au projet. Les boutons Réduire, Agrandir ou Restaurer et Fermer sont en haut à droite.
-
-Pour tester le suivi vertical et les signaux personnalisés, ouvrir **ascension** ou lancer `./atelier-gba --project ascension`. Le modèle Ascension crée une copie indépendante à partir du menu des projets.
-
-Pour essayer la plateforme, sélectionner **sommet** dans le menu des projets ou exécuter `./atelier-gba --project sommet`. Appuyer sur F5 et cliquer dans mGBA. Aller à droite, sauter avec X, atteindre le drapeau et avancer dans le dialogue avec X. Entrée recommence la partie.
-
-Dans Orbite, appuyer sur F5 pour jouer. Attraper l’étoile à droite puis à gauche, puis appuyer sur Entrée pour recommencer.
 
 Le menu en haut à gauche ouvre un projet, crée un jeu de départ ou duplique le projet courant avec les modifications en mémoire. Chaque projet s’ouvre dans sa propre fenêtre. Chaque projet est un dossier source qui contient `projet.atelier`, ses scènes, scripts, sprites, musiques et sons. Les anciennes démos sont conservées dans `archives/demos/`. Le dossier jeu contient les fichiers générés. Les modifications directes de ces fichiers peuvent être écrasées.
 
@@ -102,38 +95,11 @@ Depuis le répertoire du projet, après une modification des sources ou du chemi
 ```sh
 ./atelier-gba
 ./atelier-gba --new mon_jeu
-./atelier-gba --project initiation
-./atelier-gba --project initiation --build
-./atelier-gba --project sommet --build
-./atelier-gba --project ascension --build
-./atelier-gba --project luciole --build
-./atelier-gba --export
-./atelier-gba --project ascension --scene tour
-./atelier-gba --project ascension --release
-# Vérification complète F6 et distribution sur une copie d’Aventure
-bash tests/distribution.sh
 ./atelier-gba --build
 cargo test --locked
-# Projet neuf, récupération et réouverture des copies sous GTK
-bash tests/stabilite.sh
-# Scénarios mGBA inclus dans l’archive
+# Scénarios mGBA : ROM fournies par variables d’environnement
 cargo test --locked three_beacons -- --ignored
 cargo test --locked genre_campaigns -- --ignored
-python3 tests/validation_sprites.py
-./atelier-gba --project mon_voyage --diagnostic
-BALISES_DEBUG=projets/mon_voyage/diagnostic/diagnostic.gba cargo test --locked diagnostic_cost -- --ignored --nocapture
-# Capture dans un écran virtuel avec ImageMagick
-xvfb-run -a -s '-screen 0 1240x780x24' bash tests/smoke.sh
-# Tests GTK isolés avec Xvfb et XTest
-bash tests/dock-interactions.sh --scene
-bash tests/refs.sh
-ATELIER_INSTANCE_TEST=1 bash tests/refs.sh
-ATELIER_PROPERTIES_TEST=1 bash tests/refs.sh
-ATELIER_DIAGNOSTIC_TEST=1 bash tests/refs.sh
-ATELIER_ART_TEST=1 ATELIER_ANIMATION_TEST=1 ATELIER_PATROL_TEST=1 bash tests/refs.sh
-# Compiler et lancer les deux modèles dans des copies temporaires
-ATELIER_PATROL_TEST=1 bash tests/refs.sh
-ATELIER_ANIMATION_TEST=1 ATELIER_PATROL_TEST=1 bash tests/refs.sh
-# Peinture et compilation F6 sur une copie temporaire d’Ascension
-bash tests/viewport.sh
 ```
+
+Les tests ignorés demandent des ROM absentes du dépôt : `FADE_ROM` (un Relais avec `fade_to_scene`), `MESURE_ROM` (une ROM de grands sprites) et `BALISES_DEBUG` (la ROM de diagnostic). Sans ces variables, ils échouent.

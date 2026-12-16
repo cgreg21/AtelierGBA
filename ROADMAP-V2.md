@@ -1,3 +1,5 @@
+> **Mise à jour** : les anciens projets (`projets/`, `projet.json`) et leurs scripts `tests/*.sh` ont été supprimés, ainsi que les formats anciens. Les mentions de ces projets et scripts ci-dessous décrivent l’état historique.
+
 # Atelier GBA — Cap sur la 2.0
 
 **Version de développement 2.0.0-alpha.1** · [Guide actuel](GUIDE.md) · [Bilan de la 1.0](ROADMAP.md)
