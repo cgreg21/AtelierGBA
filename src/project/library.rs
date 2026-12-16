@@ -5,9 +5,6 @@ pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_owned()
 }
 pub fn folder(name: &str) -> io::Result<PathBuf> {
-    if name == "Orbite" {
-        return Ok(root());
-    }
     if !valid(name) {
         return Err(io::Error::other("Nom de projet invalide"));
     }
@@ -31,11 +28,10 @@ fn create(name: &str, p: &Value) -> io::Result<()> {
     let path = folder(name)?;
     fs::create_dir_all(root().join("projets"))?;
     fs::create_dir(&path)?;
-    fs::write(path.join("projet.json"), serde_json::to_string_pretty(p)?)?;
-    Ok(())
+    disk::create(&path, p)
 }
 fn open(name: &str) -> io::Result<()> {
-    let p: Value = serde_json::from_slice(&fs::read(folder(name)?.join("projet.json"))?)?;
+    let p = disk::load(&folder(name)?)?;
     validate(&p)
         .and_then(|_| scene::validate(&p))
         .map_err(io::Error::other)?;
@@ -94,11 +90,11 @@ pub fn menu(st: &Rc<Studio>, name: &str) -> gtk::MenuButton {
         while let Some(w) = list.first_child() {
             list.remove(&w)
         }
-        let mut names = vec!["Orbite".to_owned()];
+        let mut names = vec![];
         if let Ok(files) = fs::read_dir(root().join("projets")) {
             for file in files.flatten() {
                 let name = file.file_name().to_string_lossy().to_string();
-                if valid(&name) && file.path().join("projet.json").is_file() {
+                if valid(&name) && disk::is_source(&file.path()) {
                     names.push(name)
                 }
             }

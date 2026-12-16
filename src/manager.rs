@@ -1,6 +1,6 @@
 //! Gestionnaire de projets à l’ouverture de l’atelier, comme celui de Godot :
 //! projets récents, ouverture d’un dossier, création d’un projet à l’emplacement
-//! choisi, et export d’un `projet.json` en dossier source.
+//! choisi, et export d’un projet en dossier source.
 use super::*;
 use std::path::{Path, PathBuf};
 

@@ -103,7 +103,7 @@ fn scan(dir: &Path) -> io::Result<Vec<(String, String, &'static str, PathBuf)>> 
     Ok(found)
 }
 
-/// Lit un dossier source en projet en mémoire, au même format que `projet.json`.
+/// Lit un dossier source en projet en mémoire, au format du projet en mémoire.
 pub fn load(dir: &Path) -> io::Result<Value> {
     let manifest = fs::read(dir.join(MANIFEST))?;
     let mut p: Value =

@@ -1,4 +1,4 @@
-/// `ATELIER_XM=projet.json cargo test write_song -- --ignored` : remplace chaque musique
+/// `ATELIER_XM=<fichier.json> cargo test write_song -- --ignored` : remplace chaque musique
 /// du projet par un module de Butano importé, pour vérifier la compilation.
 #[test]
 #[ignore]

@@ -199,8 +199,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = if args.peek().is_some_and(|s| s == "--project") {
         args.next();
         args.next().ok_or("Nom du projet manquant")?
-    } else if std::env::var_os("ATELIER_TEST").is_some() {
-        "Orbite".to_owned()
     } else {
         // Comme Godot : sans projet désigné, le gestionnaire de projets s’ouvre.
         manager::run();

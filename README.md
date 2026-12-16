@@ -25,7 +25,7 @@ Pour essayer **Aventure**, créez un projet avec ce modèle, lancez F5 et allez 
 Pour les autres modèles, saisissez un nom dans le menu des projets puis choisissez **Patrouille** pour essayer les scènes liées ou **Plateforme** pour les animations repos, marche et saut. Ces modèles créent des projets indépendants.
 
 
-Le menu en haut à gauche ouvre un projet, crée un jeu de départ ou duplique le projet courant avec les modifications en mémoire. Chaque projet s’ouvre dans sa propre fenêtre. Chaque projet est un dossier source qui contient `projet.atelier`, ses scènes, scripts, sprites, musiques et sons. Les anciennes démos sont conservées dans `archives/demos/`. Le dossier jeu contient les fichiers générés. Les modifications directes de ces fichiers peuvent être écrasées.
+Le menu en haut à gauche ouvre un projet, crée un jeu de départ ou duplique le projet courant avec les modifications en mémoire. Chaque projet s’ouvre dans sa propre fenêtre. Chaque projet est un dossier source qui contient `projet.atelier`, ses scènes, scripts, sprites, musiques et sons. Le dossier jeu contient les fichiers générés. Les modifications directes de ces fichiers peuvent être écrasées.
 
 ## Éditeurs
 

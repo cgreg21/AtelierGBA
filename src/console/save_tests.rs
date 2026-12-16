@@ -11,7 +11,7 @@ fn guard_alert() {
     let folder = std::path::PathBuf::from(folder);
     let _guard = TEST_CORE.lock().unwrap_or_else(|e| e.into_inner());
     let p: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(folder.join("projet.json")).unwrap()).unwrap();
+        crate::disk::load(&folder).unwrap();
     let mut m = Console::new().unwrap();
     // Trames (numéro de la ROM) et événements `alerte.emit` relevés en 120 trames.
     let mut run = |name: &str| {
@@ -184,7 +184,7 @@ fn data_in_mgba() {
     let folder = std::path::PathBuf::from(folder);
     let _guard = TEST_CORE.lock().unwrap_or_else(|e| e.into_inner());
     let p: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(folder.join("projet.json")).unwrap()).unwrap();
+        crate::disk::load(&folder).unwrap();
     let mut m = Console::new().unwrap();
     let rom = folder.join("distribution.gba");
     m.open_file(rom.to_str().unwrap(), false).unwrap();
