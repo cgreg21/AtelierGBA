@@ -1,3 +1,4 @@
+use crate::services::palette_filter::*;
 use super::*;
 #[derive(Clone)]
 enum Action {
@@ -12,10 +13,6 @@ enum Action {
     Export,
     Cancel,
     Restore(bool),
-}
-fn matches_query(text: &str, query: &str) -> bool {
-    let key = text.to_lowercase();
-    query.split_whitespace().all(|word| key.contains(&word.to_lowercase()))
 }
 pub fn show(st: &Rc<Studio>, parent: &gtk::ApplicationWindow, commands: bool) {
     let win = gtk::Window::builder()

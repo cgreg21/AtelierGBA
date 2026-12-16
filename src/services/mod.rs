@@ -1,6 +1,7 @@
 //! Services métier sans dépendance à GTK.
 pub mod import;
 pub mod painting;
+pub mod palette_filter;
 pub mod projects;
 pub mod scene_code;
 pub mod scene_rules;
@@ -10,6 +11,7 @@ pub mod sprite_animation;
 pub mod classes;
 pub mod audio_export;
 pub mod clip_time;
+pub mod text_edit;
 pub mod tracker_format;
 pub mod refactor_preview;
 pub mod view_select;
