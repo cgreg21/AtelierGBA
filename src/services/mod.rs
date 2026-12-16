@@ -26,3 +26,4 @@ pub mod hierarchy;
 pub mod tileset;
 pub mod schema;
 pub mod recent_projects;
+pub mod packages;

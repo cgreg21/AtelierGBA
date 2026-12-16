@@ -267,7 +267,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("{}", target.report()?);
             return Ok(());
         }
-        Some("--paquet") => return Ok(packages::export(&p, args)?),
+        Some("--paquet") => return Ok(packages::export_package(&p, args)?),
         Some("--export") => return Ok(export(&p)?),
         Some("--build") => {
             export(&p)?;
