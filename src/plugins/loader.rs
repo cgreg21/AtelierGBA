@@ -1,3 +1,4 @@
+pub(super) use crate::services::plugin_registry::inactive;
 use super::*;
 pub(super) fn load(path: &Path, panels: &mut Vec<Built>) -> Result<(), String> {
     // SAFETY: le dossier des plugins appartient à l’utilisateur, qui y place
@@ -104,9 +105,6 @@ pub fn install(st: &Rc<Studio>, rail: &gtk::Box, window: &gtk::ApplicationWindow
     );
     button.connect_clicked(move |_| extensions.present());
     rail.append(&button);
-}
-pub(super) fn inactive(path: &Path) -> bool {
-    path.with_extension("so.disabled").try_exists().unwrap_or(true)
 }
 pub(super) fn set_active(path: &Path, active: bool) -> io::Result<()> {
     if path.extension().is_none_or(|ext| ext != "so") || !path.is_file() {

@@ -13,7 +13,6 @@ use std::{
     ffi::c_void,
     io,
     path::{Path, PathBuf},
-    process::Command,
     sync::atomic::{AtomicBool, Ordering},
 };
 
@@ -186,7 +185,7 @@ unsafe fn open_library(path: &Path) -> Result<&'static PluginDesc, String> {
 
 type Built = (String, String, String, gtk::Widget);
 
-const TEMPLATE_TOML: &str = r#"[package]
+pub(crate) const TEMPLATE_TOML: &str = r#"[package]
 name = "{name}"
 version = "0.1.0"
 edition = "2021"
@@ -201,7 +200,7 @@ atelier-plugin = { path = '{sdk}' }
 [workspace]
 "#;
 
-const TEMPLATE_LIB: &str = r#"use atelier_plugin::{gtk, gtk::prelude::*, on_event, Event, Host, Panel};
+pub(crate) const TEMPLATE_LIB: &str = r#"use atelier_plugin::{gtk, gtk::prelude::*, on_event, Event, Host, Panel};
 
 struct Resume;
 
@@ -251,7 +250,7 @@ mod loader;
 mod registry;
 
 pub(crate) use self::loader::{activate_file, install};
-use self::loader::{inactive, set_active};
+use self::loader::set_active;
 use self::registry::summary;
 
 pub(crate) use self::registry::{create, install_from, list};
