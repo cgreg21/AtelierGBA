@@ -48,7 +48,7 @@ Dans la vue 2D, zoomez à la molette, glissez avec le bouton central pour dépla
 
 ## Développement
 
-Les services d’import, de peinture et de validation résident dans `src/services/`. Les modules GTK se trouvent dans `src/app/`, `src/editor/`, `src/resources/` et `src/world/`. Le contrôle `tests/source_size.sh` limite les fichiers de code à 400 lignes. Les scènes utilisent world.rs et scene.rs, le compilateur de scripts utilise script.rs et le code GBA commun se trouve dans runtime.hpp. Le thème est dans src/theme.css. Le prototype Python est conservé dans `archives/python/` pour référence. Les captures sont regroupées dans `docs/apercus/`. Butano utilise encore ses propres outils Python lors de la compilation.
+Les services d’import, de peinture et de validation résident dans `src/services/`. Les modules GTK se trouvent dans `src/app/`, `src/editor/`, `src/resources/` et `src/world/`. Le contrôle `tests/source_size.sh` limite les fichiers de code à 400 lignes. La logique des scènes, des sprites et des tuiles est dans `src/services/` ; `scene.rs`, `sprites.rs` et `world.rs` la réexportent pour garder les chemins. Le compilateur de scripts utilise script.rs et le code GBA commun se trouve dans runtime.hpp. La variable `ATELIER_TEST` désactive certains comportements du dock, de la fenêtre, de la page et des extensions pour les essais automatisés ; elle n’ouvre aucun projet. Le thème est dans src/theme.css. Les captures sont regroupées dans `docs/apercus/`. Butano utilise encore ses propres outils Python lors de la compilation.
 
 ## Format des projets
 
