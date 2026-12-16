@@ -1,5 +1,12 @@
 use super::*;
 
+/// Largeur d’un temps (une ligne du morceau) et hauteur d’une piste, en pixels.
+const CW: f64 = 44.;
+const RH: f64 = 44.;
+/// Colonne des noms de piste à gauche, règle des temps en haut.
+const LABEL_W: f64 = 96.;
+const RULER_H: f64 = 24.;
+
 /// Couleur stable par instrument : même instrument, même teinte ; sans instrument, gris.
 fn inst_color(inst: u8) -> (f64, f64, f64) {
     if inst == 0 {
@@ -21,6 +28,17 @@ fn inst_color(inst: u8) -> (f64, f64, f64) {
     (r + m, g + m, b + m)
 }
 
+/// Rectangle aux coins arrondis, chemin prêt à remplir.
+fn rounded_rect(c: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    c.new_sub_path();
+    c.arc(x + w - r, y + r, r, -FRAC_PI_2, 0.);
+    c.arc(x + w - r, y + h - r, r, 0., FRAC_PI_2);
+    c.arc(x + r, y + h - r, r, FRAC_PI_2, PI);
+    c.arc(x + r, y + r, r, PI, PI + FRAC_PI_2);
+    c.close_path();
+}
+
 impl Ui {
     pub(super) fn pattern(&self) -> usize {
         let s = self.song.borrow();
@@ -29,14 +47,23 @@ impl Ui {
     pub(super) fn rows(&self) -> usize {
         self.song.borrow().patterns[self.pattern()].rows
     }
+    /// Abscisse du bord gauche de la grille des temps.
     pub(super) fn x0(&self) -> f64 {
-        10. + 4. * self.cw.get()
+        LABEL_W
     }
+    /// Largeur d’une case (un temps).
     pub(super) fn chw(&self) -> f64 {
-        CHARS * self.cw.get() + 14.
+        CW
     }
-    pub(super) fn y(&self, row: usize) -> f64 {
-        LH * (row as f64 + 1.) + 2.
+    /// Ordonnée du haut de la première piste.
+    pub(super) fn y0(&self) -> f64 {
+        RULER_H
+    }
+    pub(super) fn cell_x(&self, row: usize) -> f64 {
+        self.x0() + row as f64 * CW
+    }
+    pub(super) fn lane_y(&self, ch: usize) -> f64 {
+        self.y0() + ch as f64 * RH
     }
     /// Lignes et pistes sélectionnées, bornes comprises.
     pub(super) fn selection(&self) -> (usize, usize, usize, usize) {
@@ -116,41 +143,48 @@ impl Ui {
         ));
     }
     pub(super) fn resize(&self) {
-        let s = self.song.borrow();
-        let rows = s.patterns[s.order[self.pos.get().min(s.order.len() - 1)]].rows;
+        let rows = self.rows();
+        let channels = self.song.borrow().channels;
         self.area
-            .set_content_width((self.x0() + s.channels as f64 * self.chw() + 8.) as i32);
-        self.area.set_content_height((self.y(rows) + 6.) as i32);
+            .set_content_width((self.cell_x(rows) + 8.) as i32);
+        self.area
+            .set_content_height((self.lane_y(channels) + 6.) as i32);
     }
     pub(super) fn draw(&self, c: &cairo::Context, w: f64) {
         let palette = theme::Palette::from(&self.area);
         c.select_font_face("monospace", cairo::FontSlant::Normal, cairo::FontWeight::Normal);
         c.set_font_size(13.);
         if let Ok(e) = c.text_extents("0") {
-            if (e.x_advance() - self.cw.get()).abs() > 0.01 {
-                self.cw.set(e.x_advance());
-                self.resize();
-            }
+            self.cw.set(e.x_advance());
         }
-        let cw = self.cw.get();
         let s = self.song.borrow();
         let pat = &s.patterns[s.order[self.pos.get().min(s.order.len() - 1)]];
-        let adj = self.scroll.vadjustment();
-        let (top, page) = (adj.value(), adj.page_size().max(LH * 4.));
-        let first = ((top / LH) as usize).saturating_sub(1);
-        let last = (((top + page) / LH) as usize + 1).min(pat.rows);
-        let (x0, chw) = (self.x0(), self.chw());
-        let width = (x0 + s.channels as f64 * chw).max(w);
+        let hadj = self.scroll.hadjustment();
+        let vadj = self.scroll.vadjustment();
+        let (left, top) = (hadj.value(), vadj.value());
+        let (page_w, page_h) = (hadj.page_size().max(CW * 4.), vadj.page_size().max(RH * 2.));
+        let first = ((left - LABEL_W).max(0.) / CW) as usize;
+        let last = (((left + page_w) / CW) as usize + 1).min(pat.rows);
+        let width = self.cell_x(pat.rows).max(w);
+        let height = self.lane_y(s.channels).max(top + page_h);
         crate::editor::color(c, palette.shade(0.04));
-        c.paint().ok();
+        c.rectangle(0., 0., width, height);
+        c.fill().ok();
         let (r0, r1, c0, c1) = self.selection();
         let playing = self.playing.get().filter(|p| p.0 == self.pos.get()).map(|p| p.1);
+        let accent = palette.accent;
+        let fill = |c: &cairo::Context, x: f64, y: f64, w: f64, h: f64, rgba: (f64, f64, f64, f64)| {
+            c.set_source_rgba(rgba.0, rgba.1, rgba.2, rgba.3);
+            c.rectangle(x, y, w, h);
+            c.fill().ok();
+        };
         let text = |c: &cairo::Context, x: f64, y: f64, t: &str| {
             c.move_to(x, y + LH * 0.72);
             c.show_text(t).ok();
         };
+        // Colonnes de temps : ombrage par mesure, lecture, sélection.
         for row in first..last {
-            let y = self.y(row);
+            let x = self.cell_x(row);
             let shade = if row % 16 == 0 {
                 0.15
             } else if row % 4 == 0 {
@@ -159,123 +193,126 @@ impl Ui {
                 0.04
             };
             if shade > 0.05 {
-                crate::editor::color(c, palette.shade(shade));
-                c.rectangle(0., y, width, LH);
-                c.fill().ok();
+                let rgb = palette.shade(shade);
+                fill(c, x, RULER_H, CW, height, (
+                    (rgb >> 16 & 255) as f64 / 255.,
+                    (rgb >> 8 & 255) as f64 / 255.,
+                    (rgb & 255) as f64 / 255.,
+                    1.,
+                ));
             }
             if playing == Some(row) {
                 let g = palette.success;
-                c.set_source_rgba(g.red() as f64, g.green() as f64, g.blue() as f64, 0.35);
-                c.rectangle(0., y, width, LH);
-                c.fill().ok();
+                fill(c, x, RULER_H, CW, height, (g.red() as f64, g.green() as f64, g.blue() as f64, 0.35));
             }
             if row == self.row.get() {
-                let a = palette.accent;
-                c.set_source_rgba(a.red() as f64, a.green() as f64, a.blue() as f64, 0.22);
-                c.rectangle(0., y, width, LH);
-                c.fill().ok();
+                fill(c, x, RULER_H, CW, height, (accent.red() as f64, accent.green() as f64, accent.blue() as f64, 0.22));
             }
-            if self.anchor.get().is_some() && (r0..=r1).contains(&row) {
-                let a = palette.accent;
-                c.set_source_rgba(a.red() as f64, a.green() as f64, a.blue() as f64, 0.4);
-                c.rectangle(x0 + c0 as f64 * chw - 4., y, (c1 - c0 + 1) as f64 * chw, LH);
-                c.fill().ok();
-            }
-            crate::editor::color(c, palette.shade(if row % 4 == 0 { 0.8 } else { 0.45 }));
-            text(c, 6., y, &format!("{row:03}"));
-            for ch in 0..s.channels {
-                let x = x0 + ch as f64 * chw;
-                let muted = self.mute.get() >> ch & 1 == 1;
+        }
+        // Pistes : cases, notes, durées, curseur.
+        for ch in 0..s.channels {
+            let y = self.lane_y(ch);
+            let muted = self.mute.get() >> ch & 1 == 1;
+            let dim = if muted { 0.35 } else { 1. };
+            for row in first..last {
+                let x = self.cell_x(row);
                 let [note, inst, ..] = pat.get(row, ch);
+                if self.anchor.get().is_some() && (r0..=r1).contains(&row) && (c0..=c1).contains(&ch) {
+                    fill(c, x, y, CW, RH, (accent.red() as f64, accent.green() as f64, accent.blue() as f64, 0.4));
+                }
                 // Une note tient jusqu’à la note suivante ou une fin (KEY_OFF) : la barre montre sa durée.
                 if let Some(held) = self.held(self.pattern(), row, ch) {
                     let (r, g, b) = inst_color(held);
-                    let (alpha, height) = if note != 0 { (0.7, LH - 2.) } else { (0.3, LH) };
-                    c.set_source_rgba(r, g, b, alpha * if muted { 0.4 } else { 1. });
-                    c.rectangle(x, y + if note != 0 { 1. } else { 0. }, chw - 8., height);
-                    c.fill().ok();
+                    if note != 0 {
+                        // Début de note : bloc plein et arrondi.
+                        c.set_source_rgba(r, g, b, 0.95 * dim);
+                        rounded_rect(c, x + 3., y + 4., CW - 6., RH - 8., 8.);
+                        c.fill().ok();
+                    } else {
+                        // Suite de la note : bande plus claire.
+                        fill(c, x, y + 8., CW, RH - 16., (r, g, b, 0.35 * dim));
+                    }
                 }
                 if row == self.row.get() && ch == self.ch.get() {
-                    let (off, len) = FIELDS[self.field.get()];
+                    let top_half = self.field.get() == 0;
+                    let fy = if top_half { y } else { y + RH / 2. };
                     crate::editor::color(c, theme::rgb(palette.accent));
-                    c.rectangle(x + off * cw - 1., y + 1., len * cw + 2., LH - 2.);
+                    c.rectangle(x, fy + 1., CW - 2., RH / 2. - 2.);
                     c.fill().ok();
                 }
-                let dim = if muted { 0.35 } else { 1. };
-                let paint = |c: &cairo::Context, rgb: u32, empty: bool| {
-                    let f = |v: u32| (v & 255) as f64 / 255.;
-                    let a = if empty { 0.3 * dim } else { dim };
-                    c.set_source_rgba(f(rgb >> 16), f(rgb >> 8), f(rgb), a);
-                };
-                paint(c, theme::rgb(palette.fg), note == 0);
-                text(c, x, y, &module::note_name(note));
-                paint(c, 0x6fa8f0, inst == 0);
-                text(
-                    c,
-                    x + 4. * cw,
-                    y,
-                    &if inst == 0 {
-                        "··".into()
-                    } else {
-                        format!("{inst:02X}")
-                    },
-                );
-                crate::editor::color(c, palette.shade(0.2));
-                c.rectangle(x + chw - 8., y, 1., LH);
+                // Texte seulement sur les débuts de note : nom et instrument, sur le bloc coloré.
+                if note != 0 && note != KEY_OFF {
+                    c.set_source_rgba(0.1, 0.08, 0.1, 0.9 * dim);
+                    text(c, x + 9., y + RH / 2. - LH / 2., &module::note_name(note));
+                    if inst != 0 {
+                        c.set_source_rgba(0.1, 0.08, 0.1, 0.6 * dim);
+                        text(c, x + CW - 24., y + RH / 2. - LH / 2., &format!("{inst:02X}"));
+                    }
+                }
+                crate::editor::color(c, palette.shade(0.1));
+                c.rectangle(x + CW - 1., y, 1., RH);
                 c.fill().ok();
             }
+            crate::editor::color(c, palette.shade(0.2));
+            c.rectangle(0., y + RH - 1., width, 1.);
+            c.fill().ok();
         }
-        // En-tête fixe en haut de la vue : un clic coupe ou rétablit la piste.
+        // Règle des temps : collée en haut de la vue.
         crate::editor::color(c, palette.shade(0.12));
-        c.rectangle(0., top, width, LH + 2.);
+        c.rectangle(left, top, width.min(page_w + CW), RULER_H);
+        c.fill().ok();
+        for row in first..last {
+            if row % 4 == 0 {
+                crate::editor::color(c, palette.shade(0.8));
+                text(c, self.cell_x(row) + 4., top + 1., &format!("{}", row / 4 + 1));
+            }
+        }
+        // Noms des pistes : collés à gauche ; un clic coupe ou rétablit la piste.
+        crate::editor::color(c, palette.shade(0.12));
+        c.rectangle(left, 0., LABEL_W, height);
         c.fill().ok();
         for ch in 0..s.channels {
-            let x = x0 + ch as f64 * chw;
+            let y = self.lane_y(ch);
             let muted = self.mute.get() >> ch & 1 == 1;
             crate::editor::color(c, if muted { palette.shade(0.4) } else { palette.shade(0.9) });
             text(
                 c,
-                x,
-                top + 1.,
+                left + 6.,
+                y + RH / 2. - LH / 2.,
                 &format!("Piste {}{}", ch + 1, if muted { " · muette" } else { "" }),
             );
         }
-        crate::editor::color(c, palette.shade(0.6));
-        text(c, 6., top + 1., "Lig");
     }
     pub(super) fn moved(&self) {
-        let adj = self.scroll.vadjustment();
-        let y = self.y(self.row.get());
-        if y - LH < adj.value() {
-            adj.set_value(y - LH - 2.);
-        } else if y + LH > adj.value() + adj.page_size() {
-            adj.set_value(y + LH - adj.page_size() + 4.);
-        }
         let h = self.scroll.hadjustment();
-        let x = self.x0() + self.ch.get() as f64 * self.chw();
+        let x = self.cell_x(self.row.get());
         if x < h.value() + self.x0() {
             h.set_value((x - self.x0()).max(0.));
-        } else if x + self.chw() > h.value() + h.page_size() {
-            h.set_value(x + self.chw() - h.page_size());
+        } else if x + CW > h.value() + h.page_size() {
+            h.set_value(x + CW - h.page_size());
+        }
+        let adj = self.scroll.vadjustment();
+        let y = self.lane_y(self.ch.get());
+        if y < adj.value() + RULER_H {
+            adj.set_value((y - RULER_H).max(0.));
+        } else if y + RH > adj.value() + adj.page_size() {
+            adj.set_value(y + RH - adj.page_size());
         }
         self.area.queue_draw();
     }
-    pub(super) fn go(&self, row: isize, field: isize, shift: bool) {
+    /// Déplace le curseur de `dr` temps et de `dc` pistes ; Maj étend la sélection.
+    pub(super) fn go(&self, dr: isize, dc: isize, shift: bool) {
         if shift && self.anchor.get().is_none() {
             self.anchor.set(Some((self.row.get(), self.ch.get())));
         } else if !shift {
             self.anchor.set(None);
         }
         let rows = self.rows() as isize;
+        let channels = self.song.borrow().channels as isize;
         self.row
-            .set((self.row.get() as isize + row).clamp(0, rows - 1) as usize);
-        if field != 0 {
-            let channels = self.song.borrow().channels as isize;
-            let n = FIELDS.len() as isize;
-            let pos = (self.ch.get() as isize * n + self.field.get() as isize + field).clamp(0, channels * n - 1);
-            self.ch.set(pos as usize / n as usize);
-            self.field.set(pos as usize % n as usize);
-        }
+            .set((self.row.get() as isize + dr).clamp(0, rows - 1) as usize);
+        self.ch
+            .set((self.ch.get() as isize + dc).clamp(0, channels - 1) as usize);
         self.moved();
     }
     pub(super) fn advance(&self) {
@@ -283,13 +320,12 @@ impl Ui {
         self.row.set((self.row.get() + self.step.get()).min(rows - 1));
         self.moved();
     }
+    /// Case visée par un point : (temps, piste, champ). Champ 0 = note (moitié haute), 1 = instrument.
     pub(super) fn at(&self, x: f64, y: f64) -> (usize, usize, usize) {
         let s = self.song.borrow();
-        let row = (((y - 2.) / LH) as isize - 1).clamp(0, self.rows() as isize - 1) as usize;
-        let rel = x - self.x0();
-        let ch = (rel / self.chw()).floor().clamp(0., s.channels as f64 - 1.) as usize;
-        let chars = (rel - ch as f64 * self.chw()) / self.cw.get();
-        let field = FIELDS.iter().rposition(|(off, _)| chars >= *off - 0.5).unwrap_or(0);
+        let row = ((x - self.x0()) / CW).floor().clamp(0., self.rows() as f64 - 1.) as usize;
+        let ch = ((y - self.y0()) / RH).floor().clamp(0., s.channels as f64 - 1.) as usize;
+        let field = if y - self.lane_y(ch) < RH / 2. { 0 } else { 1 };
         (row, ch, field)
     }
     /// Instrument de la note qui sonne sur cette case, ou None si la voie est silencieuse.

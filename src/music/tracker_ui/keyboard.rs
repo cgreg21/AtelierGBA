@@ -16,22 +16,18 @@ impl Ui {
                 let d = if keyval == Key::Up { 1 } else { -1 } * if shift { 12 } else { 1 };
                 self.transpose(d);
             }
-            Key::Up => self.go(-1, 0, shift),
-            Key::Down => self.go(1, 0, shift),
+            Key::Up => self.go(0, -1, shift),
+            Key::Down => self.go(0, 1, shift),
             Key::Page_Up if ctrl => self.select_pos(self.pos.get().saturating_sub(1)),
             Key::Page_Down if ctrl => self.select_pos(self.pos.get() + 1),
             Key::Page_Up => self.go(-16, 0, shift),
             Key::Page_Down => self.go(16, 0, shift),
             Key::Home => self.go(-rows, 0, shift),
             Key::End => self.go(rows, 0, shift),
-            Key::Left => self.go(0, -1, shift),
-            Key::Right => self.go(0, 1, shift),
-            Key::Tab => self.go(0, FIELDS.len() as isize - self.field.get() as isize, false),
-            Key::ISO_Left_Tab => self.go(
-                0,
-                -(self.field.get() as isize) - if self.field.get() == 0 { FIELDS.len() as isize } else { 0 },
-                false,
-            ),
+            Key::Left => self.go(-1, 0, shift),
+            Key::Right => self.go(1, 0, shift),
+            // Tab bascule entre la note et l’instrument de la case.
+            Key::Tab | Key::ISO_Left_Tab => self.field.set(1 - self.field.get()),
             Key::Escape => {
                 self.anchor.set(None);
                 self.stop();

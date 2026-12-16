@@ -10,15 +10,23 @@ impl Ui {
         let bar = row(4);
         let ui = self.clone();
         self.history.buttons(&bar, move || ui.reload());
+        let mut motif_btn: Option<gtk::Button> = None;
         for (caption, tip, single) in [
-            ("▶ Morceau", "Jouer depuis la position courante · Espace", false),
+            ("▶ Jouer", "Jouer le morceau depuis la position courante · Espace", false),
             ("▶ Motif", "Jouer le motif courant · Entrée", true),
         ] {
             let b = gtk::Button::with_label(caption);
+            b.add_css_class("transport");
+            if !single {
+                b.add_css_class("suggested-action");
+            }
             b.set_tooltip_text(Some(tip));
             let ui = self.clone();
             b.connect_clicked(move |_| ui.play(single));
             bar.append(&b);
+            if single {
+                motif_btn = Some(b.clone());
+            }
         }
         let stop = gtk::Button::with_label("■");
         stop.set_tooltip_text(Some("Arrêter · Échap"));
@@ -31,6 +39,9 @@ impl Ui {
         let ui = self.clone();
         follow.connect_toggled(move |b| ui.follow.set(b.is_active()));
         bar.append(&follow);
+        let beginner = gtk::CheckButton::with_label("Mode débutant");
+        beginner.set_tooltip_text(Some("Cache le motif et les réglages avancés, pour une prise en main simple"));
+        bar.append(&beginner);
         bar.append(&grow());
         let first = bar.clone();
         let bar = row(4);
@@ -52,6 +63,33 @@ impl Ui {
             255.,
             bpm,
         );
+        // Tempo : un curseur synchronisé avec le champ BPM (le champ reste la référence).
+        let bpm_spin = self
+            .spins
+            .borrow()
+            .iter()
+            .find(|(_, key)| *key == "bpm")
+            .map(|(spin, _)| spin.clone());
+        if let Some(spin) = bpm_spin {
+            let tempo = gtk::Scale::with_range(gtk::Orientation::Horizontal, 32., 255., 1.);
+            tempo.set_value(bpm);
+            tempo.set_draw_value(false);
+            tempo.set_size_request(140, -1);
+            tempo.set_tooltip_text(Some("Tempo"));
+            let spin_ref = spin.clone();
+            tempo.connect_value_changed(move |sc| {
+                if (spin_ref.value() - sc.value()).abs() >= 1. {
+                    spin_ref.set_value(sc.value().round());
+                }
+            });
+            let tempo_ref = tempo.clone();
+            spin.connect_value_changed(move |sp| {
+                if (tempo_ref.value() - sp.value()).abs() >= 1. {
+                    tempo_ref.set_value(sp.value());
+                }
+            });
+            bar.append(&tempo);
+        }
         // Réglages rarement utiles : repliés pour ne pas encombrer la barre.
         let advanced = row(4);
         self.spin(&advanced, "Pas", "Lignes sautées après chaque saisie", "step", 0., 16., 1.);
@@ -82,12 +120,12 @@ impl Ui {
         import.set_tooltip_text(Some("Remplacer le morceau par un module MOD, S3M, XM ou IT"));
         let ui = self.clone();
         import.connect_clicked(move |b| ui.import_module(b));
-        advanced.append(&import);
+        bar.append(&import);
         let export = gtk::Button::with_label("Exporter .xm…");
         let ui = self.clone();
         let n = name.to_owned();
         export.connect_clicked(move |b| ui.export_xm(b, &n));
-        advanced.append(&export);
+        bar.append(&export);
         page.append(&bar);
         page.append(&second);
         let help = label("Clic : poser ou retirer une note · Glisser une note : la déplacer · Bord droit : l’étirer · Espace : jouer · Ctrl+Z : annuler", "hint");
@@ -101,7 +139,8 @@ impl Ui {
         let side = col(6);
         side.set_margin_start(6);
         side.set_margin_end(6);
-        side.append(&label("Ordre des motifs", "strong"));
+        // Ordre et motifs : repliés par défaut, pour laisser la grille au premier plan.
+        let motifs = col(6);
         self.orders.set_selection_mode(gtk::SelectionMode::Single);
         let ui = self.clone();
         self.orders.connect_row_selected(move |_, r| {
@@ -113,7 +152,7 @@ impl Ui {
                 ui.area.grab_focus();
             }
         });
-        side.append(
+        motifs.append(
             &gtk::ScrolledWindow::builder()
                 .child(&self.orders)
                 .min_content_height(120)
@@ -121,10 +160,23 @@ impl Ui {
                 .propagate_natural_height(true)
                 .build(),
         );
-        side.append(&self.order_buttons());
-        side.append(&self.pattern_box);
+        motifs.append(&self.order_buttons());
+        motifs.append(&self.pattern_box);
+        let motifs_panel = gtk::Expander::new(Some("Motifs"));
+        motifs_panel.set_child(Some(&motifs));
+        side.append(&motifs_panel);
+        let (advanced_panel, motifs_hidden) = (expander.clone(), motifs_panel.clone());
+        beginner.connect_toggled(move |t| {
+            let on = t.is_active();
+            advanced_panel.set_visible(!on);
+            motifs_hidden.set_visible(!on);
+            if let Some(b) = &motif_btn {
+                b.set_visible(!on);
+            }
+        });
         side.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        side.append(&label("Instruments", "strong"));
+        side.append(&label("Mes sons", "strong"));
+        self.instruments.add_css_class("sounds");
         let ui = self.clone();
         self.instruments.connect_row_selected(move |_, r| {
             if ui.lock.get() {
@@ -165,8 +217,9 @@ impl Ui {
         let ui = self.clone();
         drag.connect_drag_begin(move |g, x, y| {
             ui.area.grab_focus();
-            if y < ui.scroll.vadjustment().value() + LH + 2. {
-                let (_, ch, _) = ui.at(x, LH * 2.);
+            // Colonne des noms de piste : un clic coupe ou rétablit la piste.
+            if x < ui.scroll.hadjustment().value() + ui.x0() {
+                let (_, ch, _) = ui.at(ui.x0(), y);
                 ui.mute.set(ui.mute.get() ^ 1 << ch);
                 ui.area.queue_draw();
                 g.set_state(gtk::EventSequenceState::Denied);
@@ -185,7 +238,7 @@ impl Ui {
             ui.ch.set(ch);
             ui.field.set(field);
             // Bord droit d’une case : étirer la note ; sinon la case est déplacée ou basculée au relâchement.
-            let in_cell = (x - ui.x0()) - ch as f64 * ui.chw();
+            let in_cell = (x - ui.x0()) - row as f64 * ui.chw();
             ui.grab_begin(row, ch, in_cell > ui.chw() - drag::EDGE);
             ui.area.queue_draw();
         });

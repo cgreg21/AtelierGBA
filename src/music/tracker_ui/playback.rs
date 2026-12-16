@@ -47,10 +47,10 @@ impl Ui {
                             if ord != w.pos.get() {
                                 w.select_pos(ord);
                             }
-                            let adj = w.scroll.vadjustment();
-                            let y = w.y(row);
-                            if y < adj.value() + LH || y + LH > adj.value() + adj.page_size() {
-                                adj.set_value(y - adj.page_size() / 3.);
+                            let h = w.scroll.hadjustment();
+                            let x = w.cell_x(row);
+                            if x < h.value() + w.x0() || x + w.chw() > h.value() + h.page_size() {
+                                h.set_value(x - h.page_size() / 3.);
                             }
                         }
                         w.area.queue_draw();
