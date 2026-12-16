@@ -8,6 +8,8 @@ pub mod sprite_checks;
 pub mod sprite_rules;
 pub mod sprite_animation;
 pub mod classes;
+pub mod gizmo_math;
+pub mod view_math;
 pub mod gameplay;
 pub mod groups;
 pub mod hierarchy;
