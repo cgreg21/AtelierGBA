@@ -54,14 +54,14 @@ Avec F5, rejoignez la vallée et prenez la pièce. Relancez F5. Le personnage re
 
 ## 7. Publier
 
-Appuyez sur **F8**. Quand le panneau Compilation annonce la réussite, copiez uniquement `projets/mon_relais/distribution/distribution.gba`. Ouvrez cette copie dans mGBA dans un dossier sans sauvegarde associée. La crête doit apparaître, même si le dernier test F6 portait sur la vallée.
+Appuyez sur **F8**. Quand le panneau Compilation annonce la réussite, copiez uniquement `distribution/distribution.gba` du dossier de compilation, décrit dans la section F8 du GUIDE. Ouvrez cette copie dans mGBA dans un dossier sans sauvegarde associée. La crête doit apparaître, même si le dernier test F6 portait sur la vallée.
 
 ## Récupérer une modification
 
-Après la première modification enregistrée, l’EDI conserve l’état précédent du projet dans `projet.precedent.json`. Un nouvel enregistrement différent remplace cette copie. Enregistrer plusieurs fois sans changement la conserve. C’est une seule version de secours, qui peut contenir un script inachevé.
+Après la première modification enregistrée, l’EDI conserve l’état précédent du projet dans le dossier de travail hors du projet, à côté des compilations. Un nouvel enregistrement différent remplace cette copie. Enregistrer plusieurs fois sans changement la conserve. C’est une seule version de secours, qui peut contenir un script inachevé.
 
 - **Projet ouvert** — Dans le menu des projets, entrez un nom libre comme `relais_secours`, puis cliquez sur **Récupérer**. L’EDI ouvre la version précédente dans un nouveau projet. Utilisez **Dupliquer** si vous souhaitez plutôt copier l’état courant de l’éditeur.
-- **Projet illisible** — Fermez la fenêtre concernée et copiez d’abord le dossier du projet en lieu sûr. Les commandes ci-dessous lisent la version précédente même si `projet.json` manque ou contient du JSON incorrect.
+- **Projet illisible** — Fermez la fenêtre concernée et copiez d’abord le dossier du projet en lieu sûr. Les commandes ci-dessous lisent la version précédente même si le dossier source est illisible.
 - **Sauvegarde du joueur** — La récupération du projet inclut les scènes, scripts et ressources. Les fichiers .sav restent dans le projet d’origine. Conservez-les séparément. Évitez de transférer une sauvegarde entre deux hiérarchies de scènes différentes.
 
 ```sh
@@ -69,4 +69,4 @@ Après la première modification enregistrée, l’EDI conserve l’état préc�
 ./atelier-gba --project relais_secours
 ```
 
-Pour le projet racine, utilisez `--project Orbite`. Si le nom de destination existe, choisissez-en un autre. Sans version précédente valide, récupérez une copie externe du projet. Les sources générées par Butano ne suffisent pas à reconstituer l’éditeur de scènes.
+Si le nom de destination existe, choisissez-en un autre. Sans version précédente valide, récupérez une copie externe du projet. Les sources générées par Butano ne suffisent pas à reconstituer l’éditeur de scènes.

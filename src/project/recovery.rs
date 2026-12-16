@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-const PREVIOUS: &str = "projet.precedent.json";
+const PREVIOUS: &str = "precedent.json";
 pub fn parse(bytes: &[u8]) -> io::Result<Value> {
     let p: Value = serde_json::from_slice(bytes)?;
     project::validate(&p).map_err(io::Error::other)?;
@@ -32,7 +32,7 @@ fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
     result
 }
 pub fn save(folder: &Path, p: &Value) -> io::Result<()> {
-    let path = folder.join("projet.json");
+    let path = folder.join("dernier.json");
     let bytes = serde_json::to_vec_pretty(p)?;
     match fs::read(&path) {
         Ok(old) => {
@@ -65,10 +65,10 @@ fn keep_last_distinct_project() {
     save(&dir, &p).unwrap();
     save(&dir, &p).unwrap();
     assert_eq!(previous(&dir).unwrap(), old);
-    fs::write(dir.join("projet.json"), b"{").unwrap();
+    fs::write(dir.join("dernier.json"), b"{").unwrap();
     assert!(save(&dir, &p).is_err());
     assert_eq!(previous(&dir).unwrap(), old);
-    assert_eq!(fs::read(dir.join("projet.json")).unwrap(), b"{");
+    assert_eq!(fs::read(dir.join("dernier.json")).unwrap(), b"{");
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -76,7 +76,7 @@ fn session_file(folder: &Path) -> std::path::PathBuf {
     static SESSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     folder.join(SESSION.get_or_init(|| {
         format!(
-            "projet.secours.{}.{}.json",
+            "secours.{}.{}.json",
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
@@ -101,7 +101,7 @@ pub fn latest(folder: &Path) -> io::Result<Value> {
             && entry
                 .file_name()
                 .to_str()
-                .is_some_and(|s| s.starts_with("projet.secours.") && s.ends_with(".json"))
+                .is_some_and(|s| s.starts_with("secours.") && s.ends_with(".json"))
             && path != session_file(folder)
         {
             copies.push(path);
@@ -123,11 +123,11 @@ fn crash_recovery() {
     p["scene"]["village"]["Hero"]["x"] = 2.into();
     snapshot(&dir, &p).unwrap();
     assert!(latest(&dir).is_err());
-    fs::rename(session_file(&dir), dir.join("projet.secours.1.json")).unwrap();
+    fs::rename(session_file(&dir), dir.join("secours.1.json")).unwrap();
     assert_eq!(latest(&dir).unwrap(), p);
     snapshot(&dir, &p).unwrap();
     saved(&dir);
     assert!(!session_file(&dir).exists());
-    assert_ne!(parse(&fs::read(dir.join("projet.json")).unwrap()).unwrap(), p);
+    assert_ne!(parse(&fs::read(dir.join("dernier.json")).unwrap()).unwrap(), p);
     fs::remove_dir_all(dir).unwrap();
 }

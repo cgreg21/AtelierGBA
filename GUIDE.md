@@ -84,7 +84,7 @@ Les compilations (`jeu/`, `essai/`, `diagnostic/`), `compilation.log`, la dispos
 
 ## Choisir un projet
 
-Ouvrir le menu à côté d’Atelier GBA. Choisir **Orbite** pour voir les deux scènes de démonstration ou **initiation** pour partir d’une fusée contrôlable. Pour conserver l’original, entrer un nom en minuscules et cliquer sur **Dupliquer**. **Nouveau** crée un projet minimal avec les contrôles et les ressources de base.
+Ouvrir le menu à côté d’Atelier GBA. Choisir **Aventure**, **Plateforme** ou **Patrouille** pour partir d’un modèle. Pour conserver l’original, entrer un nom en minuscules et cliquer sur **Dupliquer**. **Nouveau** crée un projet minimal avec les contrôles et les ressources de base.
 
 | Touche | Effet |
 |---|---|
@@ -181,7 +181,7 @@ Le menu **Outils** affiche les vérifications du démarrage. Sur une fenêtre é
 
 ## Jouer à Luciole
 
-Ouvrir **luciole**, lancer avec F5 et cliquer dans la console. Aller à droite pour récupérer les deux premières pièces, éviter la patrouille verticale puis monter chercher la troisième. Entrée relance la partie après une victoire ou une défaite. Le bouton Luciole du menu des projets crée une copie du modèle avec son propre record.
+Créer un projet **Luciole** depuis le menu des projets, lancer avec F5 et cliquer dans la console. Aller à droite pour récupérer les deux premières pièces, éviter la patrouille verticale puis monter chercher la troisième. Entrée relance la partie après une victoire ou une défaite. Le modèle crée une copie avec son propre record.
 
 - Player2D et Platformer2D ont une vie initiale de 1 à 99 et une durée de protection en images. Après un contact, le personnage clignote pendant cette durée. Les propriétés en lecture seule sont `$Hero.health`, `$Hero.score`, `$Hero.invincible`, `$Hero.hurt` et `$Hero.picked`. Les deux dernières sont vraies pendant une image. Le script décide du changement de scène à zéro vie.
 - Enemy2D suit un trajet horizontal ou vertical centré sur sa position. Trajet donne la distance de chaque côté en pixels. Zéro le rend immobile. Le mouvement ignore le terrain. Choisir la vitesse, le rayon de contact et les dégâts. La propriété running permet de suspendre la patrouille.
@@ -275,7 +275,7 @@ Ouvrez **laser.wav** et cliquez sur **Volume**. Les huit colonnes règlent le vo
 
 ## Jouer à Ascension
 
-Ouvrir **ascension** puis appuyer sur F5. Pour expérimenter sans modifier cette démo, saisir un nom dans le menu des projets et cliquer sur **Ascension**.
+Créer un projet **Ascension** depuis le menu des projets, puis appuyer sur F5. Le projet créé est une copie indépendante du modèle.
 
 1. Cliquer sur la console. Maintenir Droite et appuyer sur X pour sauter. Relâcher Droite au-dessus de la plateforme suivante. Répéter jusqu’au cristal.
 2. Traverser le cristal pour rendre le drapeau visible. Continuer jusqu’au sommet. Bas permet de descendre à travers une plateforme.
@@ -374,7 +374,7 @@ Une scène GBA ne crée pas de nœuds en cours de jeu : les groupes sont résolu
 
 ## Jouer à Sommet
 
-Ouvrir **sommet** depuis le menu des projets. Pour créer sa propre copie du modèle d’origine, saisir un nom puis cliquer sur **Plateforme**. Chaque copie possède sa propre ROM.
+Créer un projet **Plateforme** depuis le menu des projets, en saisissant un nom. Chaque projet possède sa propre ROM.
 
 1. Appuyer sur F5 et cliquer dans mGBA.
 2. Maintenir la flèche droite. À chaque obstacle, appuyer brièvement sur X pour sauter. Le robot peut sauter même s’il est déjà arrêté contre le bloc.
