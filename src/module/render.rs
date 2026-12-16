@@ -190,42 +190,6 @@ pub fn preview_note(s: &Song, inst: usize, note: u8) -> Vec<u8> {
     )
     .wav
 }
-/// Durée du morceau en secondes, jusqu’à la fin de l’ordre ou au premier retour en arrière.
-pub fn duration(s: &Song) -> f64 {
-    let (mut ord, mut row, mut speed, mut bpm, mut t) = (0, 0, s.speed as f64, s.bpm as f64, 0.);
-    let mut seen = HashSet::new();
-    while ord < s.order.len() && seen.insert((ord, row)) {
-        let pat = &s.patterns[s.order[ord]];
-        if row >= pat.rows {
-            ord += 1;
-            row = 0;
-            continue;
-        }
-        let (mut jump, mut brk) = (None, None);
-        for ch in 0..s.channels {
-            let [_, _, _, fx, p] = pat.get(row, ch);
-            match fx {
-                0xb => jump = Some(p as usize),
-                0xd => brk = Some((p >> 4) as usize * 10 + (p & 15) as usize),
-                0xf if (1..32).contains(&p) => speed = p as f64,
-                0xf if p >= 32 => bpm = p as f64,
-                _ => (),
-            }
-        }
-        // Même arrondi que le rendu : un tick dure un nombre entier d’échantillons.
-        t += speed * (RATE * 2.5 / bpm).floor() / RATE;
-        if jump.is_some() || brk.is_some() {
-            ord = jump.unwrap_or(ord + 1);
-            row = brk.unwrap_or(0);
-        } else {
-            row += 1;
-        }
-    }
-    t
-}
-pub fn sample_bytes(s: &Song) -> usize {
-    s.instruments.iter().map(|i| i.samples().len()).sum()
-}
 
 fn semis(inst: &Instrument, note: u8) -> f64 {
     note as f64 - 49. + inst.relative as f64 + inst.finetune as f64 / 128.

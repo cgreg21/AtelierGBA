@@ -76,5 +76,4 @@ fn render_timing_and_flow() {
     );
     assert!(silent.wav[44..].iter().all(|&x| x == 128));
     assert!(preview_note(&s, 1, 49).len() > 44);
-    assert!((duration(&s) - (full.wav.len() - 44) as f64 / RATE).abs() < 0.01);
 }

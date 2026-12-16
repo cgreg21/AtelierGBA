@@ -242,4 +242,4 @@ pub(crate) use self::encoding::{decode64, encode64};
 pub(crate) use self::encoding::xm;
 
 pub(crate) use self::instruments::library;
-pub(crate) use self::render::{duration, preview_note, render, sample_bytes};
+pub(crate) use self::render::{preview_note, render};
