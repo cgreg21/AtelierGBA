@@ -26,7 +26,7 @@ pub fn validate(p: &Value) -> Result<(), String> {
             } else if k == "musique" && crate::module::is_song(v) {
                 crate::module::check_value(v)
             } else if k == "musique" && v.is_object() {
-                crate::tracker::valid(v)
+                crate::tracker::valid_song(v)
             } else if k == "musique" {
                 false
             } else if k == "sprite" {
