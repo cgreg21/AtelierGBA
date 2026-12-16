@@ -1,4 +1,5 @@
 //! Services métier sans dépendance à GTK.
+pub mod score;
 pub mod import;
 pub mod painting;
 pub mod palette_filter;

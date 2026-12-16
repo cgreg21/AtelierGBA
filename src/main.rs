@@ -24,7 +24,7 @@ mod sheet;
 mod sprites;
 mod syntax;
 mod music;
-use music::{audio_edit, tracker, tracker_ui};
+use music::{audio_edit, score_ui, tracker};
 use project::{environment, recovery};
 mod ui;
 use ui::{palette, textedit, theme, tools};

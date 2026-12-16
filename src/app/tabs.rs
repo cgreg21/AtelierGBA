@@ -43,8 +43,8 @@ impl Studio {
             world::page(self, name)
         } else if k == "script" {
             editor::script(self, name)
-        } else if k == "musique" && module::is_song(&self.data.borrow()["musique"][name]) {
-            tracker_ui::page(self, name)
+        } else if k == "musique" {
+            score_ui::page(self, name)
         } else {
             let container = col(0);
             let page = editor::grid(self, k, name);

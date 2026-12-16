@@ -23,6 +23,8 @@ pub fn validate(p: &Value) -> Result<(), String> {
                 v.is_string()
             } else if k == "son" && v.is_object() {
                 crate::tracker::sample_valid(v)
+            } else if k == "musique" && crate::services::score::read(v).is_some() {
+                true
             } else if k == "musique" && crate::module::is_song(v) {
                 crate::module::check_value(v)
             } else if k == "musique" && v.is_object() {

@@ -2,4 +2,4 @@
 use super::*;
 pub mod audio_edit;
 pub mod tracker;
-pub mod tracker_ui;
+pub mod score_ui;

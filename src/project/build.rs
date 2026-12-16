@@ -66,6 +66,10 @@ pub fn export_mode(p: &Value, target: Target, scene: Option<&str>) -> io::Result
                     let _ = fs::remove_file(format!("{dir}/audio/{n}.{ext}"));
                 }
             }
+            if let ("musique", Some(score)) = (k, crate::services::score::read(v)) {
+                fs::write(format!("{dir}/audio/{n}.xm"), crate::module::xm(&crate::services::score::to_song(&score)))?;
+                continue;
+            }
             if k == "musique" && crate::module::is_song(v) {
                 let song =
                     crate::module::parse(v).ok_or_else(|| io::Error::other(format!("Musique invalide : {n}")))?;

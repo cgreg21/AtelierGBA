@@ -226,3 +226,7 @@ pub fn duration(s: &Song) -> f64 {
 pub fn sample_bytes(s: &Song) -> usize {
     s.instruments.iter().map(|i| i.samples().len()).sum()
 }
+
+fn semis(inst: &Instrument, note: u8) -> f64 {
+    note as f64 - 49. + inst.relative as f64 + inst.finetune as f64 / 128.
+}

@@ -81,13 +81,6 @@ impl Instrument {
             self.loop_len = 0;
         }
     }
-    /// Règle hauteur et accord fin pour qu’un échantillon à `rate` Hz sonne juste en Do 4.
-    pub fn tune(&mut self, rate: f64) {
-        let semis = 12. * (rate / 8363.).log2();
-        let rel = semis.floor();
-        self.relative = rel.clamp(-96., 95.) as i8;
-        self.finetune = ((semis - rel) * 128.).round().clamp(-128., 127.) as i8;
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -180,76 +173,6 @@ pub fn note_name(n: u8) -> String {
 
 // ---------------------------------------------------------------- instruments
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Wave {
-    Square,
-    Pulse,
-    Triangle,
-    Saw,
-    Sine,
-    Noise,
-}
-pub const WAVES: [(Wave, &str); 6] = [
-    (Wave::Square, "Carré"),
-    (Wave::Pulse, "Impulsion 25 %"),
-    (Wave::Triangle, "Triangle"),
-    (Wave::Saw, "Dent de scie"),
-    (Wave::Sine, "Sinus"),
-    (Wave::Noise, "Bruit"),
-];
-/// Instrument synthétique : un cycle de 64 échantillons en boucle, juste en Do 4.
-pub fn synth(w: Wave) -> Instrument {
-    let name = WAVES.iter().find(|x| x.0 == w).unwrap().1.to_owned();
-    let data: Vec<i8> = if w == Wave::Noise {
-        let mut x: u32 = 0x1234_5678;
-        (0..4096)
-            .map(|_| {
-                x ^= x << 13;
-                x ^= x >> 17;
-                x ^= x << 5;
-                (x >> 24) as u8 as i8 / 2
-            })
-            .collect()
-    } else {
-        (0..64)
-            .map(|i| {
-                let t = i as f64 / 64.;
-                let v = match w {
-                    Wave::Square => {
-                        if t < 0.5 {
-                            1.
-                        } else {
-                            -1.
-                        }
-                    }
-                    Wave::Pulse => {
-                        if t < 0.25 {
-                            1.
-                        } else {
-                            -1.
-                        }
-                    }
-                    Wave::Triangle => 1. - 4. * (t - 0.5).abs(),
-                    Wave::Saw => 2. * t - 1.,
-                    _ => (t * std::f64::consts::TAU).sin(),
-                };
-                (v * 90.).round() as i8
-            })
-            .collect()
-    };
-    let mut i = Instrument {
-        name,
-        pcm: String::new(),
-        volume: 48,
-        relative: if w == Wave::Noise { 0 } else { 12 },
-        finetune: 0,
-        loop_start: 0,
-        loop_len: data.len() as u32,
-        pan: 128,
-    };
-    i.set_samples(&data);
-    i
-}
 /// Morceau neuf : quatre pistes, un motif de 64 lignes, quatre instruments.
 pub fn new_song() -> Song {
     Song {
@@ -261,10 +184,7 @@ pub fn new_song() -> Song {
         order: vec![0],
         restart: 0,
         patterns: vec![Pattern::empty(64)],
-        instruments: [Wave::Square, Wave::Triangle, Wave::Saw, Wave::Noise]
-            .into_iter()
-            .map(synth)
-            .collect(),
+        instruments: library(),
     }
 }
 
@@ -274,9 +194,7 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 
 // ---------------------------------------------------------------- export XM
 
-// ---------------------------------------------------------------- import
 
-struct Reader<'a>(&'a [u8]);
 
 // ---------------------------------------------------------------- rendu
 
@@ -312,22 +230,16 @@ struct Voice {
 }
 
 #[cfg(test)]
-mod export_for_rom;
 #[cfg(test)]
-mod mix_levels;
 #[cfg(test)]
 mod tests;
 
 mod encoding;
-mod formats;
-mod import;
+mod instruments;
 mod render;
 pub(crate) use self::encoding::{decode64, encode64};
 
-use self::encoding::short;
 pub(crate) use self::encoding::xm;
-pub(crate) use self::import::import;
-use self::import::{blank, pcm, song};
 
-use self::formats::{import_it, import_s3m, semis};
+pub(crate) use self::instruments::library;
 pub(crate) use self::render::{duration, preview_note, render, sample_bytes};

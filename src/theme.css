@@ -93,3 +93,12 @@ list.sounds row:selected { background: alpha(@theme_selected_bg_color, 0.3); }
 .node-description { opacity: 0.9; }
 /* Bandeau de classe de l’inspecteur, comme Godot : Sprite2D, Node2D, CanvasItem, Node. */
 .inspector-class { margin-top: 6px; padding: 3px 8px; border-radius: 5px; background-color: alpha(@theme_selected_bg_color, 0.22); }
+
+/* Éditeur de musique (rouleau) */
+.score-header { padding: 4px 2px 8px; }
+.sound-bar { padding: 10px 16px; border-radius: 16px; border: 1px solid alpha(currentColor, 0.15); }
+.sound-chip { border-radius: 14px; padding: 4px 14px; }
+.sound-chip.selected { border: 2px solid alpha(currentColor, 0.6); font-weight: 700; }
+.sound-name { font-weight: 600; }
+.help-strip { padding: 10px 16px; border-radius: 16px; border: 1px solid alpha(currentColor, 0.15); }
+.key-chip { border-radius: 12px; padding: 2px 10px; border: 1px solid alpha(currentColor, 0.2); font-weight: 600; }
