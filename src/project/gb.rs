@@ -1,9 +1,14 @@
-//! Génération Game Boy monochrome pour GBDK-2020 : une scène de départ faite de
-//! sprites 8 × 8 posés. Les scripts, les scènes liées, les fonds et les sprites
-//! d’une autre taille sont refusés avec un message.
+//! Génération Game Boy monochrome pour GBDK-2020 : les sprites 8 × 8 de la scène
+//! de départ et des scripts simples. Un script ne peut lire ni écrire que les
+//! positions et la visibilité des sprites, avec des entiers. Le reste est refusé.
 use super::*;
 use crate::sprites::Image;
+use serde_json::Map;
+use std::collections::HashMap;
 use std::path::Path;
+
+/// Nombre maximal de sprites matériels de la Game Boy.
+const OAM: usize = 40;
 
 /// Écrit `main.c` et le Makefile GBDK dans `dir`. La ROM porte le nom du dossier.
 pub fn ecrire(dir: &str, cpp: &str) -> io::Result<()> {
@@ -19,9 +24,6 @@ pub fn ecrire(dir: &str, cpp: &str) -> io::Result<()> {
     fs::write(format!("{dir}/Makefile"), make)?;
     Ok(())
 }
-
-/// Nombre maximal de sprites matériels de la Game Boy.
-const OAM: usize = 40;
 
 /// Teinte 1 à 3 d’un indice de palette, par luminance. L’indice 0 est transparent.
 fn shade(index: u8) -> u8 {
@@ -52,7 +54,7 @@ fn tile(img: &Image) -> Vec<u8> {
 }
 
 /// Position absolue et visibilité d’un nœud : somme des positions des ancêtres.
-fn absolute(nodes: &serde_json::Map<String, Value>, name: &str) -> Result<(i64, i64, bool), String> {
+fn absolute(nodes: &Map<String, Value>, name: &str) -> Result<(i64, i64, bool), String> {
     let (mut x, mut y, mut visible) = (0, 0, true);
     let mut current = name.to_string();
     for _ in 0..nodes.len() {
@@ -68,55 +70,126 @@ fn absolute(nodes: &serde_json::Map<String, Value>, name: &str) -> Result<(i64, 
     Err(format!("{name} · cycle dans la hiérarchie"))
 }
 
+/// Une instruction de script en C : `$Nom.x += 2` devient `atelier_x[3] += 2;`.
+fn statement(stmt: &str, owner: &str, slots: &HashMap<&str, usize>, nodes: &Map<String, Value>) -> Result<String, String> {
+    let unsupported = || format!("« {stmt} » n’est pas pris en charge par la Game Boy");
+    let (target, rest) = stmt.split_once('.').ok_or_else(unsupported)?;
+    let name = match target {
+        "self" => owner,
+        t => t.strip_prefix('$').filter(|n| !n.is_empty()).ok_or_else(unsupported)?,
+    };
+    let slot = match slots.get(name) {
+        Some(i) => *i,
+        None if nodes.contains_key(name) => return Err(format!("{name} n’est pas un sprite : seuls les sprites bougent")),
+        None => return Err(format!("nœud {name} introuvable")),
+    };
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    let (prop, op, value) = match words.as_slice() {
+        [p, o, v] => (*p, *o, *v),
+        _ => return Err("affectation attendue avec espaces, par exemple $Nom.x = 10".into()),
+    };
+    match (prop, op, value) {
+        ("x" | "y", "=" | "+=" | "-=", v) => {
+            let n: i16 = v.parse().map_err(|_| format!("entier attendu : {v}"))?;
+            let var = if prop == "x" { "atelier_x" } else { "atelier_y" };
+            Ok(format!("{var}[{slot}] {op} {n};"))
+        }
+        ("visible", "=", "true") => Ok(format!("atelier_v[{slot}] = 1;")),
+        ("visible", "=", "false") => Ok(format!("atelier_v[{slot}] = 0;")),
+        _ => Err(format!("« {prop} {op} {value} » n’est pas pris en charge par la Game Boy")),
+    }
+}
+
+/// Corps de `_ready` et de `_process`, assemblés depuis les scripts des nœuds.
+fn bodies(p: &Value, nodes: &Map<String, Value>, slots: &HashMap<&str, usize>) -> Result<(String, String), String> {
+    let (mut ready, mut process) = (String::new(), String::new());
+    for (name, v) in nodes {
+        let script = v["script"].as_str().unwrap_or("");
+        if script.is_empty() {
+            continue;
+        }
+        let text = p["script"][script]
+            .as_str()
+            .ok_or_else(|| format!("{name} · script {script} introuvable"))?;
+        // None : hors fonction ; Some(true) : _ready ; Some(false) : _process.
+        let mut func: Option<bool> = None;
+        for (no, raw) in text.lines().enumerate() {
+            let line = raw.split('#').next().unwrap_or("").trim_end();
+            if line.trim().is_empty() {
+                continue;
+            }
+            let at = format!("{name} · {script} ligne {}", no + 1);
+            if !line.starts_with(|c: char| c == ' ' || c == '\t') {
+                let head = line.trim();
+                let fname = head.strip_prefix("func ").and_then(|h| h.split('(').next()).map(str::trim);
+                func = match fname {
+                    Some("_ready") if head.ends_with(':') => Some(true),
+                    Some("_process") if head.ends_with(':') => Some(false),
+                    _ => return Err(format!("{at} · seules les fonctions _ready et _process sont prises en charge")),
+                };
+                continue;
+            }
+            let in_ready = func.ok_or_else(|| format!("{at} · instruction hors fonction"))?;
+            let c = statement(line.trim(), name, slots, nodes).map_err(|e| format!("{at} · {e}"))?;
+            let out = if in_ready { &mut ready } else { &mut process };
+            out.push_str("    ");
+            out.push_str(&c);
+            out.push('\n');
+        }
+    }
+    Ok((ready, process))
+}
+
+/// Liste d’initialisation C ; « 0 » si vide, pour que le tableau existe.
+fn list(items: Vec<String>) -> String {
+    if items.is_empty() {
+        "0".to_string()
+    } else {
+        items.join(", ")
+    }
+}
+
 /// Code C de GBDK pour la scène de départ de `p`.
 pub fn code(p: &Value) -> Result<String, String> {
     validate(p)?;
     let start = p["start"].as_str().ok_or("Scène de départ absente")?;
     let flat = crate::instances::expand(p, start, true)?;
     let nodes = flat.nodes.as_object().ok_or("Scène invalide")?;
-    // Sprites distincts dans l’ordre de première apparition : une tuile chacun.
-    let mut sprites: Vec<&str> = vec![];
-    // Sprites affichés : indice de tuile, x, y à l’écran.
-    let mut shown: Vec<(usize, i64, i64)> = vec![];
+    // Un emplacement OAM par sprite : tuile, position de départ et visibilité.
+    let mut tiles: Vec<&str> = vec![];
+    let mut slots: HashMap<&str, usize> = HashMap::new();
+    let mut init: Vec<(usize, i64, i64, bool)> = vec![];
     for (name, v) in nodes {
-        let kind = v["type"].as_str().unwrap_or("");
-        let script = v["script"].as_str().unwrap_or("");
-        if !script.is_empty() {
-            return Err(format!("{name} · les scripts ne sont pas encore pris en charge par la Game Boy"));
-        }
-        match kind {
+        match v["type"].as_str().unwrap_or("") {
             "Node2D" if v["asset"].as_str().unwrap_or("").is_empty() => continue,
             "Sprite2D" => {}
-            _ => return Err(format!("{name} · type {kind} non pris en charge par la Game Boy")),
-        }
-        let (abs_x, abs_y, visible) = absolute(nodes, name)?;
-        if !visible {
-            continue;
+            kind => return Err(format!("{name} · type {kind} non pris en charge par la Game Boy")),
         }
         let asset = v["asset"].as_str().unwrap_or("");
-        let img = crate::sprites::image(&p["sprite"][asset])
-            .ok_or_else(|| format!("{name} · choisir un sprite"))?;
+        let img = crate::sprites::image(&p["sprite"][asset]).ok_or_else(|| format!("{name} · choisir un sprite"))?;
         if (img.w, img.h) != (8, 8) {
             return Err(format!("{name} · la Game Boy n’accepte que les sprites de 8 × 8 pour l’instant"));
         }
-        let (x, y) = (abs_x, abs_y);
-        if !(0..160).contains(&x) || !(0..144).contains(&y) {
-            return Err(format!("{name} · position {x}, {y} hors de l’écran de 160 × 144"));
+        let (x, y, visible) = absolute(nodes, name)?;
+        if !(-256..=256).contains(&x) || !(-256..=256).contains(&y) {
+            return Err(format!("{name} · position {x}, {y} hors de la zone prise en charge"));
         }
-        let index = match sprites.iter().position(|s| *s == asset) {
+        if init.len() == OAM {
+            return Err(format!("plus de {OAM} sprites · la Game Boy en accepte {OAM} au plus"));
+        }
+        let index = match tiles.iter().position(|s| *s == asset) {
             Some(i) => i,
             None => {
-                sprites.push(asset);
-                sprites.len() - 1
+                tiles.push(asset);
+                tiles.len() - 1
             }
         };
-        shown.push((index, x, y));
+        slots.insert(name.as_str(), init.len());
+        init.push((index, x, y, visible));
     }
-    if shown.len() > OAM {
-        return Err(format!("{} sprites affichés · la Game Boy en accepte {OAM} au plus", shown.len()));
-    }
+    let (ready, process) = bodies(p, nodes, &slots)?;
     let mut data = vec![];
-    for s in &sprites {
+    for s in &tiles {
         let img = crate::sprites::image(&p["sprite"][*s]).ok_or_else(|| format!("{s} · sprite invalide"))?;
         data.extend(tile(&img));
     }
@@ -128,17 +201,41 @@ pub fn code(p: &Value) -> Result<String, String> {
             .collect::<Vec<_>>()
             .join(",\n    ")
     };
+    let n = init.len();
+    // Au moins un élément : un tableau vide n’est pas du C valide.
+    let size = n.max(1);
+    let xs = list(init.iter().map(|s| s.1.to_string()).collect());
+    let ys = list(init.iter().map(|s| s.2.to_string()).collect());
+    let vs = list(init.iter().map(|s| (s.3 as u8).to_string()).collect());
+    let ts = list(init.iter().map(|s| s.0.to_string()).collect());
     let mut c = String::from(
         "#include <gb/gb.h>\n\n// Généré par Atelier GBA. Les modifications manuelles sont écrasées à l’export.\n",
     );
     c += &format!("const unsigned char atelier_tiles[] = {{\n    {bytes}\n}};\n\n");
-    c += "void main(void) {\n";
-    c += &format!("    set_sprite_data(0, {}, atelier_tiles);\n", sprites.len());
-    for (k, (tile, x, y)) in shown.iter().enumerate() {
-        // La Game Boy place le coin d’un sprite à (8, 16) de l’écran.
-        c += &format!("    set_sprite_tile({k}, {tile});\n    move_sprite({k}, {}, {});\n", x + 8, y + 16);
-    }
-    c += "    SHOW_SPRITES;\n    DISPLAY_ON;\n    while (1) {\n        wait_vbl_done();\n    }\n}\n";
+    c += &format!("static INT16 atelier_x[{size}] = {{{xs}}};\n");
+    c += &format!("static INT16 atelier_y[{size}] = {{{ys}}};\n");
+    c += &format!("static UINT8 atelier_v[{size}] = {{{vs}}};\n");
+    c += &format!("static UINT8 atelier_tile[{size}] = {{{ts}}};\n\n");
+    c += &format!("static void atelier_ready(void) {{\n{ready}}}\n\n");
+    c += &format!("static void atelier_process(void) {{\n{process}}}\n\n");
+    c += &format!(
+        "// Sprites hors de l’écran ou cachés : emplacement masqué.\n\
+         static void atelier_draw(void) {{\n\
+         \x20   UINT8 i;\n\
+         \x20   for (i = 0; i != {n}; i++) {{\n\
+         \x20       if (atelier_v[i] && atelier_x[i] > -8 && atelier_x[i] < 160 && atelier_y[i] > -16 && atelier_y[i] < 144) {{\n\
+         \x20           set_sprite_tile(i, atelier_tile[i]);\n\
+         \x20           move_sprite(i, (UINT8)(atelier_x[i] + 8), (UINT8)(atelier_y[i] + 16));\n\
+         \x20       }} else {{\n\
+         \x20           hide_sprite(i);\n\
+         \x20       }}\n\
+         \x20   }}\n\
+         }}\n\n"
+    );
+    c += &format!(
+        "void main(void) {{\n    set_sprite_data(0, {}, atelier_tiles);\n    atelier_ready();\n    SHOW_SPRITES;\n    DISPLAY_ON;\n    while (1) {{\n        wait_vbl_done();\n        atelier_process();\n        atelier_draw();\n    }}\n}}\n",
+        tiles.len()
+    );
     Ok(c)
 }
 
@@ -176,7 +273,9 @@ mod tests {
         let p = projet(json!({"pion": noeud("Sprite2D", "pion", 10, 20)}));
         let c = code(&p).unwrap();
         assert!(c.contains("set_sprite_data(0, 1, atelier_tiles)"), "{c}");
-        assert!(c.contains("move_sprite(0, 18, 36)"), "{c}");
+        assert!(c.contains("atelier_x[1] = {10};"), "{c}");
+        assert!(c.contains("atelier_y[1] = {20};"), "{c}");
+        assert!(c.contains("move_sprite(i, (UINT8)(atelier_x[i] + 8)"), "{c}");
     }
 
     #[test]
@@ -184,7 +283,8 @@ mod tests {
         let p = projet(json!({"pion": noeud("Sprite2D", "pion", 10, 20), "pion2": noeud("Sprite2D", "pion", 40, 50)}));
         let c = code(&p).unwrap();
         assert!(c.contains("set_sprite_data(0, 1, atelier_tiles)"), "{c}");
-        assert!(c.contains("move_sprite(1, 48, 66)"), "{c}");
+        assert!(c.contains("atelier_x[2] = {10, 40};"), "{c}");
+        assert!(c.contains("atelier_tile[2] = {0, 0};"), "{c}");
     }
 
     #[test]
@@ -197,20 +297,44 @@ mod tests {
     }
 
     #[test]
-    fn refuse_scripts_et_types_inconnus() {
-        let mut n = noeud("Sprite2D", "pion", 0, 0);
-        n["script"] = json!("course");
-        assert!(code(&projet(json!({"pion": n}))).unwrap_err().contains("scripts"));
-        let p = projet(json!({"zone": noeud("TileMap", "", 0, 0)}));
-        assert!(code(&p).unwrap_err().contains("TileMap"));
+    fn script_deplace_le_sprite_chaque_image() {
+        let mut p = projet(json!({"pion": noeud("Sprite2D", "pion", 10, 20)}));
+        p["scene"]["ecran"]["pion"]["script"] = json!("bouge");
+        p["script"]["bouge"] = json!("func _ready():\n    $pion.visible = false\n\nfunc _process(delta):\n    self.x += 2\n    $pion.y -= 1\n");
+        let c = code(&p).unwrap();
+        assert!(c.contains("atelier_v[0] = 0;"), "{c}");
+        assert!(c.contains("atelier_x[0] += 2;"), "{c}");
+        assert!(c.contains("atelier_y[0] -= 1;"), "{c}");
     }
 
     #[test]
-    fn refuse_hors_ecran_et_mauvaise_taille() {
-        let p = projet(json!({"pion": noeud("Sprite2D", "pion", 200, 0)}));
-        assert!(code(&p).unwrap_err().contains("hors"));
+    fn refuse_ce_qui_n_est_pas_pris_en_charge() {
+        let mut p = projet(json!({"pion": noeud("Sprite2D", "pion", 0, 0)}));
+        p["scene"]["ecran"]["pion"]["script"] = json!("test");
+        p["script"]["test"] = json!("func _ready():\n    if $pion.x > 3:\n        $pion.x = 0\n");
+        assert!(code(&p).unwrap_err().contains("if $pion.x > 3:"));
+        p["script"]["test"] = json!("func compter():\n    $pion.x = 1\n");
+        assert!(code(&p).unwrap_err().contains("seules les fonctions"));
+        p["script"]["test"] = json!("func _ready():\n    $racine.x = 3\n");
+        assert!(code(&p).unwrap_err().contains("seuls les sprites"));
+        p["scene"]["ecran"]["pion"]["script"] = json!("absent");
+        assert!(code(&p).unwrap_err().contains("introuvable"));
+    }
+
+    #[test]
+    fn refuse_types_et_mauvaise_taille() {
+        let p = projet(json!({"zone": noeud("TileMap", "", 0, 0)}));
+        assert!(code(&p).unwrap_err().contains("TileMap"));
         let mut p = projet(json!({"pion": noeud("Sprite2D", "pion", 0, 0)}));
         p["sprite"]["pion"] = json!({"width": 16, "height": 16, "pixels": vec![1; 256]});
         assert!(code(&p).unwrap_err().contains("8 × 8"));
+    }
+
+    #[test]
+    fn hors_ecran_est_cache_au_dessus_de_la_zone() {
+        let p = projet(json!({"pion": noeud("Sprite2D", "pion", 200, 0)}));
+        let c = code(&p).unwrap();
+        assert!(c.contains("atelier_x[1] = {200};"), "{c}");
+        assert!(c.contains("hide_sprite(i);"), "{c}");
     }
 }
