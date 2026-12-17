@@ -16,6 +16,13 @@ impl Studio {
             panel.show_log();
         }
         let project = self.data.borrow().clone();
+        let moteur = match crate::project::Moteur::lire(&project) {
+            Ok(m) => m,
+            Err(e) => {
+                self.message(&e);
+                return;
+            }
+        };
         let debug = target == Target::Debug;
         let scene = if target == Target::Scene {
             // Comme dans Godot, F6 joue la scène éditée, même depuis son script.
@@ -48,12 +55,12 @@ impl Studio {
         self.run.set_sensitive(false);
         self.export.set_sensitive(false);
         self.message("Compilation Butano en cours…");
-        launch::started(target);
+        launch::started(target, moteur);
         let task = std::thread::spawn(move || {
             if target == Target::Release {
                 release(&project)
             } else {
-                build_mode(target)
+                build_mode(target, moteur)
             }
         });
         let started = std::time::Instant::now();
@@ -91,7 +98,7 @@ impl Studio {
                         .join("   ");
                     let report = format!(
                         "{}\nCompilation en {:.1} s · {resources}",
-                        target.report().unwrap_or_else(|e| e.to_string()),
+                        target.report(moteur).unwrap_or_else(|e| e.to_string()),
                         started.elapsed().as_secs_f64()
                     );
                     if target == Target::Release {
@@ -130,6 +137,13 @@ impl Studio {
         self.play_mode(self.current_rom.get())
     }
     pub(crate) fn play_mode(&self, target: Target) {
+        let moteur = match crate::project::Moteur::lire(&self.data.borrow()) {
+            Ok(m) => m,
+            Err(e) => {
+                self.message(&e);
+                return;
+            }
+        };
         let debug = target == Target::Debug;
         self.show_panel(dock::GAME);
         self.playing.set(false);
@@ -146,7 +160,8 @@ impl Studio {
         self.diagnostic
             .replace(debug.then(|| console::Diagnostics::new(&self.data.borrow())));
         let core = emu.as_mut().unwrap();
-        if let Err(e) = core.open_file(&target.rom(), true) {
+        let rom = target.rom(moteur);
+        if let Err(e) = core.open_file(&rom, true) {
             self.message(&e);
             return;
         }
@@ -154,7 +169,7 @@ impl Studio {
         self.playing.set(true);
         self.pause.set_icon_name("media-playback-pause-symbolic");
         self.screen.grab_focus();
-        self.status.set_text(&format!("mGBA · {}", target.rom()));
+        self.status.set_text(&format!("mGBA · {rom}"));
     }
     pub(crate) fn toggle(&self) {
         if console::frame().is_none() {

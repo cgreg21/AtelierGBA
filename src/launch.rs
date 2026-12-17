@@ -108,14 +108,14 @@ fn entry(target: Target) -> &'static Entry {
 }
 
 /// Début d’une compilation.
-pub fn started(target: Target) {
+pub fn started(target: Target, moteur: crate::project::Moteur) {
     crate::project::reset_cancel();
     STRIP.with(|s| {
         if let Some(s) = s.borrow().as_ref() {
             let e = entry(target);
             s.title.set_text(&format!("{} · {}", e.key, e.title));
             s.bar.set_fraction(0.);
-            s.detail.set_text(&format!("Compilation vers {}", target.rom()));
+            s.detail.set_text(&format!("Compilation vers {}", target.rom(moteur)));
             s.cancel.set_sensitive(true);
             s.cancel.set_label("Annuler");
             s.revealer.set_reveal_child(true);
@@ -249,7 +249,7 @@ pub fn menu(st: &Rc<Studio>) -> gtk::MenuButton {
             row.append(&label(caption,"muted"));row.append(entry);form.append(&row);
         }
         form.append(&label("F8 écrit la ROM et rapport.json avec son SHA-256.","muted"));
-        form.append(&label(&Target::Release.report().unwrap_or_else(|_|"Aucune ROM de distribution".into()),"strong"));
+        form.append(&label(&Target::Release.report(crate::project::Moteur::Gba).unwrap_or_else(|_|"Aucune ROM de distribution".into()),"strong"));
         let budgets=col(6);
         for scene in p["scene"].as_object().into_iter().flat_map(|s|s.keys()){
             if let Ok(flat)=crate::instances::expand(&p,scene,true){
@@ -302,14 +302,16 @@ pub fn menu(st: &Rc<Studio>) -> gtk::MenuButton {
     pop.set_child(Some(&body));
     // À l’ouverture : ROM de chaque cible, sa taille si elle existe, et
     // commandes grisées pendant une compilation.
+    let data = st.clone();
     pop.connect_show(move |_| {
         let busy = running();
+        let moteur = crate::project::Moteur::lire(&data.data.borrow()).unwrap_or(crate::project::Moteur::Gba);
         for (target, rom, b) in &rows {
             b.set_sensitive(!busy);
             match target {
-                Some(t) => rom.set_text(&match t.report() {
+                Some(t) => rom.set_text(&match t.report(moteur) {
                     Ok(r) => format!("Dernière ROM · {r}"),
-                    Err(_) => format!("{} · pas encore compilée", t.rom()),
+                    Err(_) => format!("{} · pas encore compilée", t.rom(moteur)),
                 }),
                 None => rom.set_visible(false),
             }

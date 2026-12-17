@@ -147,9 +147,9 @@ impl Target {
             Self::Release => "distribution",
         }
     }
-    pub fn rom(self) -> String {
+    pub fn rom(self, moteur: Moteur) -> String {
         let d = self.dir();
-        format!("{d}/{d}.gba")
+        format!("{d}/{d}.{}", moteur.extension())
     }
     pub(super) fn work(self) -> String {
         if self == Self::Release {
@@ -158,8 +158,8 @@ impl Target {
             self.dir().into()
         }
     }
-    pub fn report(self) -> io::Result<String> {
-        let path = self.rom();
+    pub fn report(self, moteur: Moteur) -> io::Result<String> {
+        let path = self.rom(moteur);
         let size = fs::metadata(&path)?.len();
         Ok(format!(
             "{path}  ·  {size} octets  ·  {:.2} Mio sur 32 Mio",

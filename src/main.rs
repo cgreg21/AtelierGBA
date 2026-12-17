@@ -191,7 +191,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::env::set_current_dir(folder)?;
         let p: Value = serde_json::from_str(include_str!("../tests/atelier04.json"))?;
         export(&p)?;
-        if !build()? {
+        if !build(project::Moteur::Gba)? {
             return Err("Échec de compilation de la référence".into());
         }
         return Ok(());
@@ -246,6 +246,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let p = disk::load(&dir).map_err(|e| format!("{} · {e}", dir.display()))?;
+    let moteur = project::Moteur::lire(&p)?;
     match command.as_deref() {
         Some("--release") | Some("--diagnostic") | Some("--scene") => {
             let target = if command.as_deref() == Some("--diagnostic") {
@@ -259,19 +260,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 release(&p)?
             } else {
                 export_mode(&p, target, args.next().as_deref())?;
-                build_mode(target)?
+                build_mode(target, moteur)?
             };
             if !ok {
                 return Err("Échec de compilation · compilation.log".into());
             }
-            println!("{}", target.report()?);
+            println!("{}", target.report(moteur)?);
             return Ok(());
         }
         Some("--paquet") => return Ok(packages::export_package(&p, args)?),
         Some("--export") => return Ok(export(&p)?),
         Some("--build") => {
             export(&p)?;
-            if !build()? {
+            if !build(moteur)? {
                 return Err("Échec de compilation · compilation.log".into());
             }
             return Ok(());

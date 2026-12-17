@@ -13,18 +13,25 @@ pub fn export_mode(p: &Value, target: Target, scene: Option<&str>) -> io::Result
         snapshot["_isolated_scene"] = Value::Bool(true);
     }
     let p = &snapshot;
+    if moteur == Moteur::Gb && matches!(target, Target::Debug | Target::Release) {
+        return Err(io::Error::other(
+            "Diagnostic et distribution ne sont pas encore pris en charge par la Game Boy",
+        ));
+    }
     let cpp = moteur
         .code(p, target == Target::Debug)
         .map_err(io::Error::other)?;
     moteur.ecrire(p, &target.work(), &cpp)
 }
-pub fn build() -> io::Result<bool> {
-    build_mode(Target::Game)
+pub fn build(moteur: Moteur) -> io::Result<bool> {
+    build_mode(Target::Game, moteur)
 }
-pub fn build_mode(target: Target) -> io::Result<bool> {
+pub fn build_mode(target: Target, moteur: Moteur) -> io::Result<bool> {
     let work = target.work();
     let dir = target.dir();
-    let native = std::env::var_os("DEVKITARM").is_some() || std::env::var_os("WONDERFUL_TOOLCHAIN").is_some();
+    // La chaîne native n’existe que pour la GBA ; la Game Boy passe par son conteneur.
+    let native = moteur == Moteur::Gba
+        && (std::env::var_os("DEVKITARM").is_some() || std::env::var_os("WONDERFUL_TOOLCHAIN").is_some());
     let name = container(target);
     let mut cmd = if native {
         Command::new("make")
@@ -47,7 +54,7 @@ pub fn build_mode(target: Target) -> io::Result<bool> {
             &format!("{root}/{work}:/atelier/{dir}:Z"),
             "-w",
             &format!("/atelier/{dir}"),
-            include_str!("../../devkitarm.lock").trim(),
+            moteur.image(),
             "make",
         ]);
         c
@@ -88,12 +95,12 @@ pub fn build_mode(target: Target) -> io::Result<bool> {
     let success = status.success();
     if success && target == Target::Release {
         fs::create_dir_all(dir)?;
-        let src = format!("{work}/{dir}.gba");
+        let src = format!("{work}/{dir}.{}", moteur.extension());
         let size = fs::metadata(&src)?.len();
         if !(192..=32 * 1024 * 1024).contains(&size) {
             return Err(io::Error::other("Taille de ROM GBA invalide"));
         }
-        fs::rename(src, target.rom())?;
+        fs::rename(src, target.rom(moteur))?;
     }
     Ok(success)
 }

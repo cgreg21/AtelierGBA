@@ -3,6 +3,22 @@
 //! d’une autre taille sont refusés avec un message.
 use super::*;
 use crate::sprites::Image;
+use std::path::Path;
+
+/// Écrit `main.c` et le Makefile GBDK dans `dir`. La ROM porte le nom du dossier.
+pub fn ecrire(dir: &str, cpp: &str) -> io::Result<()> {
+    let name = Path::new(dir)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| io::Error::other("Dossier de compilation invalide"))?;
+    fs::create_dir_all(dir)?;
+    fs::write(format!("{dir}/main.c"), cpp)?;
+    let make = format!(
+        "NAME := {name}\n\nall: $(NAME).gb\n\n$(NAME).gb: main.c\n\tlcc -o $@ main.c\n\nclean:\n\trm -f $(NAME).gb\n"
+    );
+    fs::write(format!("{dir}/Makefile"), make)?;
+    Ok(())
+}
 
 /// Nombre maximal de sprites matériels de la Game Boy.
 const OAM: usize = 40;

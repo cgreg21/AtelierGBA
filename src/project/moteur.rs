@@ -10,6 +10,22 @@ pub enum Moteur {
 }
 
 impl Moteur {
+    /// Extension de la ROM produite.
+    pub fn extension(self) -> &'static str {
+        match self {
+            Moteur::Gba => "gba",
+            Moteur::Gb => "gb",
+        }
+    }
+
+    /// Image de conteneur qui compile le projet, épinglée par son fichier `.lock`.
+    pub fn image(self) -> &'static str {
+        match self {
+            Moteur::Gba => include_str!("../../devkitarm.lock").trim(),
+            Moteur::Gb => include_str!("../../toolchains/gbdk/gbdk.lock").trim(),
+        }
+    }
+
     pub fn nom(self) -> &'static str {
         match self {
             Moteur::Gba => "gba",
@@ -40,7 +56,7 @@ impl Moteur {
     pub fn ecrire(self, p: &Value, dir: &str, cpp: &str) -> io::Result<()> {
         match self {
             Moteur::Gba => super::gba::ecrire(p, dir, cpp),
-            Moteur::Gb => Err(io::Error::other("Compilation Game Boy pas encore branchée")),
+            Moteur::Gb => super::gb::ecrire(dir, cpp),
         }
     }
 }

@@ -4,10 +4,11 @@ pub fn release(p: &Value) -> io::Result<bool> {
     let (name, version) = profile(p)?;
     let base = format!(".atelier-{}", std::process::id());
     fs::create_dir(&base)?;
-    let result = export_mode(p, Target::Release, None).and_then(|_| build_mode(Target::Release));
+    let moteur = Moteur::lire(p).map_err(io::Error::other)?;
+    let result = export_mode(p, Target::Release, None).and_then(|_| build_mode(Target::Release, moteur));
     let result=result.and_then(|ok|{
         if ok{
-            let rom=fs::read(Target::Release.rom())?;
+            let rom=fs::read(Target::Release.rom(moteur))?;
             let digest=gtk::glib::compute_checksum_for_data(gtk::glib::ChecksumType::Sha256,&rom).ok_or_else(||io::Error::other("SHA-256 indisponible"))?;
             let mut scenes=serde_json::Map::new();
             for scene in p["scene"].as_object().into_iter().flat_map(|s|s.keys()){
@@ -15,7 +16,7 @@ pub fn release(p: &Value) -> io::Result<bool> {
                 let budget=crate::sprites::budget(p,&flat.nodes);
                 scenes.insert(scene.clone(),serde_json::json!({"sprites_estimes":budget.hardware,"vram_sprites_estimee":budget.vram}));
             }
-            let report=serde_json::json!({"edi":env!("CARGO_PKG_VERSION"),"fichier":format!("{name}.gba"),"version":version,"octets":rom.len(),"sha256":digest.as_str(),"scenes":scenes});
+            let report=serde_json::json!({"edi":env!("CARGO_PKG_VERSION"),"fichier":format!("{name}.{}",moteur.extension()),"version":version,"octets":rom.len(),"sha256":digest.as_str(),"scenes":scenes});
             if name!="distribution"{
                 fs::write(format!("{base}/copie.gba"),&rom)?;
                 fs::rename(format!("{base}/copie.gba"),format!("distribution/{name}.gba"))?;

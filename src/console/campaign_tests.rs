@@ -105,7 +105,7 @@ fn separate_roms() {
     let dir = std::env::temp_dir().join(format!("atelier-roms-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let run = |target: crate::project::Target| {
-        let src = std::path::Path::new(&project).join(target.rom());
+        let src = std::path::Path::new(&project).join(target.rom(crate::project::Moteur::Gba));
         let rom = dir.join(format!("{}.gba", target.dir()));
         std::fs::copy(src, &rom).unwrap();
         let mut m = Console::new().unwrap();
