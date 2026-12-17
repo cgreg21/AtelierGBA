@@ -52,7 +52,7 @@ Les services d’import, de peinture et de validation résident dans `src/servic
 
 ## Format des projets
 
-Seul le format 4 est accepté. Les modèles fournis utilisent ce format. Les projets antérieurs sont refusés sans migration. Le [guide](GUIDE.md#format-de-projet) décrit les données graphiques.
+Seul le format 4 est accepté. Les modèles fournis utilisent ce format. Le champ facultatif `"moteur"` du projet vaut `"gba"` par défaut ; aucune autre valeur n’est acceptée pour l’instant. Les projets antérieurs sont refusés sans migration. Le [guide](GUIDE.md#format-de-projet) décrit les données graphiques.
 
 ## Paquets de ressources
 

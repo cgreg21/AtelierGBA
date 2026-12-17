@@ -1,6 +1,7 @@
 pub mod library;
 pub mod environment;
 pub mod recovery;
+pub mod moteur;
 
 use serde_json::Value;
 use std::{

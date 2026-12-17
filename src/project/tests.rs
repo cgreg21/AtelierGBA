@@ -7,6 +7,16 @@ fn picross_fixture() {
     assert!(cpp.contains("Picross 5x5"));
 }
 #[test]
+fn moteur_gba_ou_refus() {
+    let mut p: Value = serde_json::from_str(include_str!("../../templates/relais.json")).unwrap();
+    validate(&p).unwrap();
+    p["moteur"] = Value::from("gba");
+    validate(&p).unwrap();
+    p["moteur"] = Value::from("snes");
+    assert!(validate(&p).unwrap_err().contains("snes"));
+    assert!(code(&p).is_err());
+}
+#[test]
 fn demo() {
     let mut p: Value = serde_json::from_str(include_str!("../../tests/orbite.json")).unwrap();
     assert!(code(&p).unwrap().contains("right_held"));

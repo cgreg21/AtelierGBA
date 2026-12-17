@@ -8,6 +8,7 @@ pub fn validate(p: &Value) -> Result<(), String> {
     if p["format"] != FORMAT {
         return Err(format!("Format de projet incompatible · format {FORMAT} requis"));
     }
+    crate::project::moteur::Moteur::lire(p)?;
     if let Some(sets) = p.get("tilesets") {
         for set in sets.as_object().ok_or("Tilesets invalides")?.values() {
             crate::tileset::validate(p, set)?;
