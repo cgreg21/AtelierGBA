@@ -23,6 +23,20 @@ impl Moteur {
             Some(_) => Err("Moteur invalide · un texte est attendu".into()),
         }
     }
+
+    /// Code principal du projet pour ce moteur. `debug` active le mode diagnostic.
+    pub fn code(self, p: &Value, debug: bool) -> Result<String, String> {
+        match self {
+            Moteur::Gba => super::gba::code(p, debug),
+        }
+    }
+
+    /// Écrit dans `dir` le Makefile, le code `cpp` et les ressources du projet.
+    pub fn ecrire(self, p: &Value, dir: &str, cpp: &str) -> std::io::Result<()> {
+        match self {
+            Moteur::Gba => super::gba::ecrire(p, dir, cpp),
+        }
+    }
 }
 
 #[cfg(test)]
