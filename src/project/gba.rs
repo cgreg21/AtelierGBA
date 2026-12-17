@@ -6,7 +6,7 @@ pub fn code(p: &Value, debug: bool) -> Result<String, String> {
     if debug {
         validate(p).and_then(|_| crate::scene::generate(p, true))
     } else {
-        super::code(p)
+        super::codegen::code(p)
     }
 }
 

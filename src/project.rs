@@ -143,6 +143,12 @@ mod codegen;
 mod gba;
 pub(crate) use self::moteur::Moteur;
 pub(crate) use self::build::{build, build_mode, export_mode};
-pub(crate) use self::codegen::{bmp_rect, bytes, code, export, wav};
+pub(crate) use self::codegen::{bmp_rect, bytes, export, wav};
+mod gb;
+
+/// Code principal du projet, selon son moteur.
+pub fn code(p: &Value) -> Result<String, String> {
+    Moteur::lire(p)?.code(p, false)
+}
 mod distribution;
 pub(crate) use distribution::{profile, release};
