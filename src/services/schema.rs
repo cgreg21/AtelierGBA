@@ -14,6 +14,16 @@ pub fn validate(p: &Value) -> Result<(), String> {
             crate::tileset::validate(p, set)?;
         }
     }
+    // L’EDI parcourt les nœuds dès l’ouverture : la structure des scènes est requise,
+    // leurs valeurs sont contrôlées par scene::validate.
+    if let Some(scenes) = p.get("scene").filter(|s| !s.is_null()) {
+        for (scene, nodes) in scenes.as_object().ok_or("Scènes invalides")? {
+            let nodes = nodes.as_object().ok_or_else(|| format!("Scène invalide : {scene}"))?;
+            if let Some((n, _)) = nodes.iter().find(|(_, v)| !v.is_object()) {
+                return Err(format!("{scene}/{n} : nœud incorrect"));
+            }
+        }
+    }
     let mut names = HashSet::new();
     for (k, _, _) in GROUPS {
         for (n, v) in p[k].as_object().ok_or(format!("Groupe absent : {k}"))? {
@@ -49,6 +59,16 @@ pub fn validate(p: &Value) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[test]
+fn rejects_malformed_scenes() {
+    let p: Value = serde_json::from_str(include_str!("../../templates/relais.json")).unwrap();
+    for (path, name) in [("/scene", "Scènes"), ("/scene/crete", "crete"), ("/scene/crete/World", "crete/World")] {
+        let mut q = p.clone();
+        *q.pointer_mut(path).unwrap() = "é".into();
+        assert!(validate(&q).unwrap_err().contains(name), "{path}");
+    }
 }
 
 #[test]

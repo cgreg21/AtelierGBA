@@ -1,6 +1,9 @@
 use crate::{disk::replace, project, scene};
 use serde_json::Value;
-use std::{fs, io, path::Path};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 const PREVIOUS: &str = "precedent.json";
 /// Copie mise de côté quand elle ne peut plus être relue.
@@ -66,7 +69,7 @@ fn an_invalid_state_does_not_block_later_saves() {
     result.unwrap();
 }
 
-fn session_file(folder: &Path) -> std::path::PathBuf {
+fn session_file(folder: &Path) -> PathBuf {
     static SESSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     folder.join(SESSION.get_or_init(|| {
         format!(
@@ -87,7 +90,8 @@ pub fn snapshot(folder: &Path, p: &Value) -> io::Result<()> {
 pub fn saved(folder: &Path) {
     let _ = fs::remove_file(session_file(folder));
 }
-pub fn latest(folder: &Path) -> io::Result<Value> {
+/// Copie automatique la plus récente d’une session interrompue, et son fichier.
+pub fn latest(folder: &Path) -> io::Result<(PathBuf, Value)> {
     let mut copies = vec![];
     for entry in fs::read_dir(folder)?.flatten() {
         let path = entry.path();
@@ -105,7 +109,7 @@ pub fn latest(folder: &Path) -> io::Result<Value> {
     copies
         .into_iter()
         .rev()
-        .find_map(|path| parse(&fs::read(path).ok()?).ok())
+        .find_map(|path| parse(&fs::read(&path).ok()?).ok().map(|p| (path, p)))
         .ok_or_else(|| io::Error::other("Aucune copie automatique récupérable"))
 }
 #[test]
@@ -118,7 +122,7 @@ fn crash_recovery() {
     snapshot(&dir, &p).unwrap();
     assert!(latest(&dir).is_err());
     fs::rename(session_file(&dir), dir.join("secours.1.json")).unwrap();
-    assert_eq!(latest(&dir).unwrap(), p);
+    assert_eq!(latest(&dir).unwrap().1, p);
     snapshot(&dir, &p).unwrap();
     saved(&dir);
     assert!(!session_file(&dir).exists());

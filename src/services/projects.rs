@@ -40,6 +40,15 @@ pub fn recover_in(projects: &Path, name: &str, work: &Path) -> io::Result<PathBu
     create_in(projects, name, &p)
 }
 
+/// Crée un projet à partir de la dernière copie automatique de `work`, puis retire
+/// cette copie : elle n’est plus proposée à l’ouverture.
+pub fn rescue_in(projects: &Path, name: &str, work: &Path) -> io::Result<PathBuf> {
+    let (copy, p) = recovery::latest(work)?;
+    let dir = create_in(projects, name, &p)?;
+    fs::remove_file(copy)?;
+    Ok(dir)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,6 +72,23 @@ mod tests {
         assert!(create_in(&base, "mon_jeu", &p).is_err());
         assert!(folder_in(&base, "../ailleurs").is_err());
         fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn a_rescued_copy_is_offered_only_once() {
+        let base = temp("projets-secours");
+        let work = temp("travail-secours");
+        let p = relay();
+        let copy = work.join("secours.1.1.json");
+        fs::write(&copy, p.to_string()).unwrap();
+        fs::create_dir(base.join("pris")).unwrap();
+        assert!(rescue_in(&base, "pris", &work).is_err());
+        assert!(copy.is_file(), "un échec garde la copie");
+        let dir = rescue_in(&base, "sauve", &work).unwrap();
+        assert_eq!(disk::load(&dir).unwrap(), p);
+        assert!(recovery::latest(&work).is_err());
+        fs::remove_dir_all(base).unwrap();
+        fs::remove_dir_all(work).unwrap();
     }
 
     #[test]

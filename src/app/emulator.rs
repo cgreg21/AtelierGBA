@@ -78,6 +78,10 @@ pub(crate) fn observe(s: &Rc<Studio>, m: &console::Console, probe: &gtk::Label) 
         glib::idle_add_local_once(move || reveal(&st, &script, line));
     }
 }
+/// Taille de l’écran de la console en cours ; celle de la GBA sans image.
+fn screen_size() -> (i32, i32) {
+    console::frame().map_or((240, 160), |f| (f.width(), f.height()))
+}
 pub(crate) fn emulator(st: &Rc<Studio>) {
     let bar = row(3);
     bar.add_css_class("bar");
@@ -228,11 +232,16 @@ pub(crate) fn emulator(st: &Rc<Studio>) {
     let period = Duration::from_nanos(16_742_706);
     let mut deadline = std::time::Instant::now();
     glib::timeout_add_local(Duration::from_millis(5), move || {
+        let (w, h) = screen_size();
+        if ratio.ratio() != w as f32 / h as f32 {
+            ratio.set_ratio(w as f32 / h as f32);
+        }
         if !s.playing.get() {
             since = std::time::Instant::now();
             deadline = since;
-            if meter.text().as_str() != "240 × 160" {
-                meter.set_text("240 × 160");
+            let size = format!("{w} × {h}");
+            if meter.text() != size {
+                meter.set_text(&size);
             }
             frames = 0;
         }

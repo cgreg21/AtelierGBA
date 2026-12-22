@@ -131,7 +131,7 @@ fn template() {
     assert!(folder("../test").is_err())
 }
 pub fn restore_snapshot(name: &str) -> io::Result<()> {
-    create(name, &recovery::latest(Path::new("."))?)
+    crate::services::projects::rescue_in(&projects(), name, Path::new(".")).map(|_| ())
 }
 pub fn rescue() -> io::Result<()> {
     let name = crate::services::projects::rescue_name(&projects());
