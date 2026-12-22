@@ -82,6 +82,11 @@ impl Studio {
             let st = self.clone();
             entry.connect_activate(move |e| {
                 let name = e.text().trim().to_owned();
+                if reserved(k, &name) {
+                    e.set_text("");
+                    e.set_placeholder_text(Some("Mot réservé du C++ · autre nom"));
+                    return;
+                }
                 if !valid(&name)
                     || !st.data.borrow()["scene"][&name].is_null()
                     || GROUPS.iter().any(|(g, _, _)| !st.data.borrow()[*g][&name].is_null())

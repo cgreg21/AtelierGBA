@@ -530,7 +530,7 @@ Node, CanvasItem, CharacterBody2D et Control sont **abstraites** : elles rangent
 - **Changer le type…** (clic droit dans l’arbre) ouvre le même dialogue. Le nom, le parent, les enfants, la position, la visibilité et le script sont conservés. La ressource est gardée si le nouveau type utilise le même genre, sinon la première du projet est proposée. Le changement est refusé pour une instance, une TileMap, ou si le script attaché ne compile plus. Une seule annulation le défait.
 - **Scripts** : `extends` accepte le type du nœud ou l’une de ses classes parentes, comme GDScript (`extends Sprite2D` sur un AnimatedSprite2D, `extends CharacterBody2D` sur un Platformer2D).
 
-Un même sprite ou script peut être utilisé par plusieurs nœuds. Chaque scène accepte jusqu’à 64 nœuds, avec des noms uniques dans la scène et sensibles à la casse. Les noms utilisent les lettres ASCII, les chiffres et le soulignement et commencent par une lettre. Limite de 24 caractères. Les noms de ressources et de scènes utilisent des minuscules.
+Un même sprite ou script peut être utilisé par plusieurs nœuds. Chaque scène accepte jusqu’à 64 nœuds, avec des noms uniques dans la scène et sensibles à la casse. Les noms utilisent les lettres ASCII, les chiffres et le soulignement et commencent par une lettre. Limite de 24 caractères. Les noms de ressources et de scènes utilisent des minuscules. Un sprite, une musique ou un son ne peut pas porter un mot réservé du C++, comme `switch`, `new` ou `double`.
 
 ## Réutiliser une scène
 

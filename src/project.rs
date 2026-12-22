@@ -141,6 +141,7 @@ mod build;
 mod build_tests;
 mod codegen;
 mod gba;
+pub(crate) use self::gba::{add, reserved, Files};
 pub(crate) use self::moteur::Moteur;
 pub(crate) use self::build::{build, build_mode, export_mode};
 pub(crate) use self::codegen::{bmp_rect, bytes, export, wav};

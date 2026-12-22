@@ -1,16 +1,20 @@
 use super::*;
-pub fn export(p: &Value, dir: &str) -> io::Result<()> {
+/// Ajoute la police et les cartes des scènes aux fichiers à compiler.
+pub fn export(p: &Value, files: &mut crate::project::Files) -> io::Result<()> {
+    use crate::project::add;
     let Some(scenes) = p["scene"].as_object() else {
         return Ok(());
     };
     let common = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("vendor/butano/common");
     let font = "common_variable_8x8_font";
-    for ext in ["bmp", "json"] {
-        let f = format!("graphics/{font}.{ext}");
-        fs::copy(common.join(&f), format!("{dir}/{f}"))?;
+    for f in [
+        format!("graphics/{font}.bmp"),
+        format!("graphics/{font}.json"),
+        "include/common_variable_8x8_sprite_font.h".into(),
+    ] {
+        let data = fs::read(common.join(&f))?;
+        add(files, f, data)?;
     }
-    let h = "include/common_variable_8x8_sprite_font.h";
-    fs::copy(common.join(h), format!("{dir}/{h}"))?;
     for scene in scenes.keys() {
         let flat = crate::instances::expand(p, scene, false).map_err(io::Error::other)?;
         let nodes = &flat.nodes;
@@ -37,14 +41,10 @@ pub fn export(p: &Value, dir: &str) -> io::Result<()> {
                     pixels[start..start + 16].copy_from_slice(&a[y * 16..y * 16 + 16]);
                 }
             }
-            fs::write(
-                format!("{dir}/graphics/{item}.bmp"),
-                bmp_rect(&pixels, width as u32, height as u32),
-            )?;
-            fs::write(
-                format!("{dir}/graphics/{item}.json"),
-                r#"{"type":"regular_bg","bpp_mode":"bpp_4"}"#,
-            )?;
+            let bmp = bmp_rect(&pixels, width as u32, height as u32);
+            add(files, format!("graphics/{item}.bmp"), bmp)?;
+            let info = r#"{"type":"regular_bg","bpp_mode":"bpp_4"}"#;
+            add(files, format!("graphics/{item}.json"), info)?;
         }
     }
     Ok(())
