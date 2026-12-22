@@ -178,12 +178,7 @@ pub fn watched(p: &Value, flat: &crate::instances::Flat, names: &[String]) -> Ve
         if script.is_empty() {
             continue;
         }
-        let src = flat
-            .scripts
-            .get(n)
-            .map(String::as_str)
-            .or_else(|| p["script"][script].as_str())
-            .unwrap_or("");
+        let src = flat.source(p, n).unwrap_or("");
         for v in crate::script::variable_names(src) {
             out.push((n.clone(), v));
         }

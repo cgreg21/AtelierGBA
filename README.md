@@ -52,7 +52,7 @@ Les services d’import, de peinture et de validation résident dans `src/servic
 
 ## Format des projets
 
-Seul le format 4 est accepté. Les modèles fournis utilisent ce format. Le champ facultatif `"moteur"` du projet vaut `"gba"` par défaut ; aucune autre valeur n’est acceptée pour l’instant. Les projets antérieurs sont refusés sans migration. Le [guide](GUIDE.md#format-de-projet) décrit les données graphiques.
+Seul le format 4 est accepté. Les modèles fournis utilisent ce format. Le champ facultatif `"moteur"` du projet vaut `"gba"` par défaut. `"gb"` produit une ROM Game Boy, encore limitée à la scène de départ, aux nœuds Node2D et Sprite2D de 8 × 8 et à des scripts d’affectation simples ; ni F7 ni F8. Comme sur GBA, la position (0, 0) est le centre de l’écran, qui mesure ici 160 × 144. Construire d’abord son image avec `podman build -t localhost/atelier-gbdk:4.5.0 toolchains/gbdk`. Les projets antérieurs sont refusés sans migration. Le [guide](GUIDE.md#format-de-projet) décrit les données graphiques.
 
 ## Paquets de ressources
 

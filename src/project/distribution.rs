@@ -9,6 +9,7 @@ pub fn release(p: &Value) -> io::Result<bool> {
     let result=result.and_then(|ok|{
         if ok{
             let rom=fs::read(Target::Release.rom(moteur))?;
+            let file=format!("{name}.{}",moteur.extension());
             let digest=gtk::glib::compute_checksum_for_data(gtk::glib::ChecksumType::Sha256,&rom).ok_or_else(||io::Error::other("SHA-256 indisponible"))?;
             let mut scenes=serde_json::Map::new();
             for scene in p["scene"].as_object().into_iter().flat_map(|s|s.keys()){
@@ -16,10 +17,10 @@ pub fn release(p: &Value) -> io::Result<bool> {
                 let budget=crate::sprites::budget(p,&flat.nodes);
                 scenes.insert(scene.clone(),serde_json::json!({"sprites_estimes":budget.hardware,"vram_sprites_estimee":budget.vram}));
             }
-            let report=serde_json::json!({"edi":env!("CARGO_PKG_VERSION"),"fichier":format!("{name}.{}",moteur.extension()),"version":version,"octets":rom.len(),"sha256":digest.as_str(),"scenes":scenes});
+            let report=serde_json::json!({"edi":env!("CARGO_PKG_VERSION"),"fichier":file,"version":version,"octets":rom.len(),"sha256":digest.as_str(),"scenes":scenes});
             if name!="distribution"{
-                fs::write(format!("{base}/copie.gba"),&rom)?;
-                fs::rename(format!("{base}/copie.gba"),format!("distribution/{name}.gba"))?;
+                fs::write(format!("{base}/copie"),&rom)?;
+                fs::rename(format!("{base}/copie"),format!("distribution/{file}"))?;
             }
             fs::write(format!("{base}/credits.txt"),crate::packages::credits(p))?;
             fs::rename(format!("{base}/credits.txt"),"distribution/credits.txt")?;

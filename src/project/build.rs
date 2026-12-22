@@ -30,8 +30,7 @@ pub fn build_mode(target: Target, moteur: Moteur) -> io::Result<bool> {
     let work = target.work();
     let dir = target.dir();
     // La chaîne native n’existe que pour la GBA ; la Game Boy passe par son conteneur.
-    let native = moteur == Moteur::Gba
-        && (std::env::var_os("DEVKITARM").is_some() || std::env::var_os("WONDERFUL_TOOLCHAIN").is_some());
+    let native = moteur == Moteur::Gba && gba::native();
     let name = container(target);
     let mut cmd = if native {
         Command::new("make")
@@ -45,11 +44,12 @@ pub fn build_mode(target: Target, moteur: Moteur) -> io::Result<bool> {
             "--userns=keep-id",
             "--name",
             &name,
-            "-v",
-            &format!(
-                "{}/vendor/butano:/atelier/vendor/butano:ro,z",
-                crate::library::root().display()
-            ),
+        ]);
+        if moteur == Moteur::Gba {
+            let root = crate::library::root();
+            c.args(["-v", &format!("{}/vendor/butano:/atelier/vendor/butano:ro,z", root.display())]);
+        }
+        c.args([
             "-v",
             &format!("{root}/{work}:/atelier/{dir}:Z"),
             "-w",

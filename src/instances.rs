@@ -15,6 +15,16 @@ pub struct Flat {
     pub sources: HashMap<String, (String, String)>,
 }
 
+impl Flat {
+    /// Script du nœud `name`, avec les noms adaptés à la scène si le nœud vient d’une instance.
+    pub fn source<'a>(&'a self, p: &'a Value, name: &str) -> Option<&'a str> {
+        self.scripts
+            .get(name)
+            .map(String::as_str)
+            .or_else(|| p["script"][text(&self.nodes[name], "script")].as_str())
+    }
+}
+
 /// Champs numériques surchargeables, partagés par le compilateur et l’inspecteur.
 pub fn inner_numbers(node: &Value) -> Vec<(&'static str, &'static str, i64, i64, i64)> {
     let kind = text(node, "type");

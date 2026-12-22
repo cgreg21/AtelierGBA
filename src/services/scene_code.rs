@@ -169,10 +169,9 @@ pub(crate) fn generate_parts(p: &Value, debug: bool) -> Result<String, String> {
             if script.is_empty() {
                 continue;
             }
-            let src = p["script"][script]
-                .as_str()
-                .ok_or(format!("{scene}/{n} · script {script} introuvable"))?;
-            let src = flat.scripts.get(n).map(String::as_str).unwrap_or(src);
+            let src = flat
+                .source(p, n)
+                .ok_or_else(|| format!("{scene}/{n} · script {script} introuvable"))?;
             let (decl, start, step) = crate::script::compile_mode(p, nodes, n, src, debug)
                 .map_err(|e| format!("{scene}/{n} · {script}.gbs · {e}"))?;
             checkpoints |= [&decl, &start, &step]

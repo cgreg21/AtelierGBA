@@ -49,12 +49,12 @@ impl Studio {
             }
         }
         if !run {
-            self.message("Export terminé\n  jeu/src/main.cpp     jeu/graphics/     jeu/audio/");
+            self.message(&format!("Export terminé · {}/", target.dir()));
             return;
         }
         self.run.set_sensitive(false);
         self.export.set_sensitive(false);
-        self.message("Compilation Butano en cours…");
+        self.message("Compilation en cours…");
         launch::started(target, moteur);
         let task = std::thread::spawn(move || {
             if target == Target::Release {

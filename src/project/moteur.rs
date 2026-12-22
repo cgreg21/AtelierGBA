@@ -1,5 +1,5 @@
 //! Moteur de jeu d’un projet. Le champ `moteur` est facultatif : sans lui, le
-//! projet cible la GBA, comme avant. Seul `gba` est reconnu pour l’instant.
+//! projet cible la GBA. `gb` désigne la Game Boy, avec les limites de `gb.rs`.
 use serde_json::Value;
 use std::io;
 
