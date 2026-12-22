@@ -9,7 +9,7 @@ pub(crate) fn export(v: &Value, music: bool) -> Vec<u8> {
     match (music, v.is_object()) {
         (true, _) => tracker::module(v),
         (false, true) => tracker::sample(v),
-        (false, false) => wav(&bytes(v), false),
+        (false, false) => wav(&bytes(v)),
     }
 }
 

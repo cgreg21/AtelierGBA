@@ -12,7 +12,7 @@ fn adventure_audio() {
     assert_eq!(&m[1080..1084], b"M.K.");
     assert_eq!(m.len(), 1084 + 2 * 1024 + 3 * 32);
     let sound = bytes(&p["son"]["laser"]);
-    let wave = wav(&sound, false);
+    let wave = wav(&sound);
     assert_eq!(wave.len(), 5164);
     assert_eq!(wave[44], 172);
     assert_eq!(*wave.last().unwrap(), 128);

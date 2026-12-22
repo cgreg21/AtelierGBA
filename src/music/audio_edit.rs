@@ -193,7 +193,7 @@ pub fn transport(
             let samples = &b[44..];
             tracker::pcm(&samples[range(&sel, samples.len())])
         } else {
-            wav(&bytes(&v), false)
+            wav(&bytes(&v))
         };
         if let Err(e) = p.play(data) {
             msg.set_text(&format!("Lecture impossible · {e}"));

@@ -111,7 +111,7 @@ pub(crate) fn preview(v: &Value) -> Vec<u8> {
 }
 
 pub(crate) fn pcm(samples: &[u8]) -> Vec<u8> {
-    let mut out = wav(&[], false);
+    let mut out = wav(&[]);
     out[4..8].copy_from_slice(&(36 + samples.len() as u32).to_le_bytes());
     out[40..44].copy_from_slice(&(samples.len() as u32).to_le_bytes());
     out.extend(samples);

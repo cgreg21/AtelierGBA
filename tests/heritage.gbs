@@ -1,0 +1,13 @@
+extends Node2D
+var image = 0
+func _process(delta):
+    image += 1
+    if image == 45:
+        Save.set(0, $Garde.x)
+        Save.set(1, $Veilleur.x)
+        Save.set(2, $Garde/Insigne.rotation_degrees)
+        if $Garde/Message.text == "LOCAL":
+            Save.set(3, 1)
+        Save.set(4, $Garde/Horloge.x)
+        print("heritage", $Garde.x)
+        Save.checkpoint()

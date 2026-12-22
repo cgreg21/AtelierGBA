@@ -122,7 +122,7 @@ fn resources(p: &Value, files: &mut Files) -> io::Result<()> {
         let data = if v.is_object() {
             crate::tracker::sample(v)
         } else {
-            wav(&bytes(v), false)
+            wav(&bytes(v))
         };
         add(files, format!("audio/{n}.wav"), data)?;
     }

@@ -66,7 +66,7 @@ Pour rejouer automatiquement les parcours dans mGBA depuis le dossier des source
 
 ```sh
 cargo test --locked three_beacons -- --ignored
-cargo test --locked genre_campaigns -- --ignored
+cargo test --locked _campaign -- --ignored
 ```
 
-Le premier test utilise la ROM fournie. Pour tester votre compilation, définissez `BALISES_ROM=projets/mon_voyage/distribution/balises.gba` devant la première commande. Les tests travaillent sur des copies temporaires.
+La première commande joue Les Trois Balises, la seconde Relais et les modèles RPG et action-aventure. Les tests compilent eux-mêmes ces jeux dans `target/mgba`, sans toucher à vos projets.

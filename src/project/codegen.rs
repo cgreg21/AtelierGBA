@@ -100,14 +100,15 @@ pub fn bmp_rect(v: &[u8], width: u32, height: u32) -> Vec<u8> {
     }
     b
 }
-pub fn wav(v: &[u8], music: bool) -> Vec<u8> {
-    let (v, volume) = if !music && v.len() == 16 {
+/// Effet sonore de huit notes, suivies ou non de leurs huit volumes.
+pub fn wav(v: &[u8]) -> Vec<u8> {
+    const LEN: usize = 640;
+    let (v, volume) = if v.len() == 16 {
         v.split_at(8)
     } else {
         (v, &[][..])
     };
-    let len = if music { 1920 } else { 640 };
-    let size = (v.len() * len) as u32;
+    let size = (v.len() * LEN) as u32;
     let mut b = b"RIFF".to_vec();
     b.extend((size + 36).to_le_bytes());
     b.extend(b"WAVEfmt ");
@@ -117,14 +118,14 @@ pub fn wav(v: &[u8], music: bool) -> Vec<u8> {
     b.extend(b"data");
     b.extend(size.to_le_bytes());
     for (step, &n) in v.iter().enumerate() {
-        let f = 3546895.0 / PERIOD[n as usize] as f64 / 32.0 * if music { 1.0 } else { 3.0 };
-        for i in 0..len {
+        let f = 3546895.0 / PERIOD[n as usize] as f64 / 32.0 * 3.0;
+        for i in 0..LEN {
             let amplitude = if volume.is_empty() {
                 44
             } else {
                 let a = volume[step] as usize;
                 let b = volume.get(step + 1).copied().unwrap_or(0) as usize;
-                (44 * (a * (len - i) + b * i) / (8 * len)) as u8
+                (44 * (a * (LEN - i) + b * i) / (8 * LEN)) as u8
             };
             b.push(if n == 0 {
                 128

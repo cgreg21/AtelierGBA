@@ -97,9 +97,8 @@ Depuis le répertoire du projet, après une modification des sources ou du chemi
 ./atelier-gba --new mon_jeu
 ./atelier-gba --build
 cargo test --locked
-# Scénarios mGBA : ROM fournies par variables d’environnement
-cargo test --locked three_beacons -- --ignored
-cargo test --locked genre_campaigns -- --ignored
+# Essais mGBA : compile de vrais jeux avec le code courant et les joue
+cargo test --locked -- --ignored
 ```
 
-Les tests ignorés demandent des ROM absentes du dépôt : `FADE_ROM` (un Relais avec `fade_to_scene`), `MESURE_ROM` (une ROM de grands sprites) et `BALISES_DEBUG` (la ROM de diagnostic). Sans ces variables, ils échouent.
+Les essais mGBA demandent le cœur libretro-mGBA et la chaîne de compilation GBA (voir `--doctor`). Ils fabriquent eux-mêmes leurs ROM dans `target/mgba` : quelques minutes la première fois, le temps de compiler Butano. Un nom de test suffit pour n’en lancer qu’un, par exemple `cargo test --locked relay_campaign -- --ignored`.

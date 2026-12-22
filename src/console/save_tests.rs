@@ -1,256 +1,116 @@
+use super::essai::*;
 use super::*;
-/// Validation 1.4 : un garde déclenche deux fois son alerte dans la même trame.
-/// Le journal F7 désigne les deux lignes, la correction n’en laisse qu’une et
-/// la ROM F8 ne garde aucune instrumentation. Voir tests/alerte.sh.
+/// Un garde déclenche deux fois son alerte dans la même trame. Le journal F7 désigne
+/// les deux lignes, la correction n’en laisse qu’une et le jeu F5 n’a aucune trace.
 #[test]
-#[ignore = "Use tests/alerte.sh to compile the guard ROMs"]
+#[ignore = "mGBA"]
 fn guard_alert() {
-    let Some(folder) = std::env::var_os("ALERTE_ROMS") else {
-        return;
-    };
-    let folder = std::path::PathBuf::from(folder);
-    let _guard = TEST_CORE.lock().unwrap_or_else(|e| e.into_inner());
-    let p: serde_json::Value =
-        crate::disk::load(&folder).unwrap();
-    let mut m = Console::new().unwrap();
+    let double = "extends Node2D\nsignal alerte\nvar vu = false\nvar image = 0\n\nfunc _process(delta):\n    image += 1\n    \
+        if image >= 30 and not vu:\n        alerte.emit()\n    \
+        if image >= 30 and not vu:\n        alerte.emit()\n        vu = true\n";
+    let fixed = double.replacen("    if image >= 30 and not vu:\n        alerte.emit()\n", "", 1);
     // Trames (numéro de la ROM) et événements `alerte.emit` relevés en 120 trames.
-    let mut run = |name: &str| {
-        let rom = folder.join(format!("{name}.gba"));
+    let run = |src: &str, command: &str| {
+        let mut p = partie("extends Node2D\n");
+        p["script"]["garde"] = src.into();
+        p["scene"]["jardin"]["World"]["script"] = "garde".into();
+        let rom = compile(&p, command);
+        let mut e = Essai::new(&rom);
+        e.start();
         let mut d = Diagnostics::new(&p);
-        m.open_file(rom.to_str().unwrap(), false).unwrap();
         let mut alerts = vec![];
         for _ in 0..120 {
-            m.step();
-            if m.diagnostic_frame(&mut d) {
-                let emits: Vec<String> = d
-                    .latest
-                    .iter()
-                    .filter(|e| e.ends_with(" alerte.emit"))
-                    .cloned()
-                    .collect();
+            e.m.step();
+            if e.m.diagnostic_frame(&mut d) {
+                let mut emits = d.latest.clone();
+                emits.retain(|e| e.ends_with(" alerte.emit"));
                 if !emits.is_empty() {
                     alerts.push((d.frame, emits));
                 }
             }
         }
-        m.stop();
-        (d, alerts)
+        (d, alerts, rom)
     };
-    let (d, alerts) = run("double");
-    assert_eq!(
-        alerts.iter().map(|(_, e)| e.clone()).collect::<Vec<_>>(),
-        [vec![
-            "garde.gbs:12 alerte.emit".to_owned(),
-            "garde.gbs:15 alerte.emit".to_owned()
-        ]],
-        "deux émissions dans une seule trame"
-    );
+    let (d, alerts, _) = run(double, "--diagnostic");
     let frame = alerts[0].0;
+    let lines = ["garde.gbs:9 alerte.emit".to_owned(), "garde.gbs:11 alerte.emit".to_owned()];
+    assert_eq!(alerts, [(frame, lines.to_vec())], "deux émissions dans une seule trame");
     // Chaque ligne du journal F7 ouvre le script à la ligne responsable.
-    let lines: Vec<_> = d
+    let places: Vec<_> = d
         .events
         .iter()
         .filter(|e| e.contains("alerte.emit") && e.starts_with(&format!("#{frame:05}")))
         .filter_map(|e| crate::refs::location(e))
         .collect();
-    assert_eq!(lines.len(), 2);
-    assert!(lines.contains(&("garde", 12)) && lines.contains(&("garde", 15)));
-    let (_, alerts) = run("corrige");
-    assert_eq!(alerts.len(), 1, "une seule trame d’alerte");
-    assert_eq!(alerts[0].1, ["garde.gbs:13 alerte.emit"]);
-    assert_eq!(alerts[0].0, frame, "l’alerte reste à la même trame");
-    let (d, alerts) = run("distribution");
-    assert_eq!(d.frame, 0, "F8 sans zone de diagnostic");
+    assert_eq!(places.len(), 2);
+    assert!(places.contains(&("garde", 9)) && places.contains(&("garde", 11)));
+    let (_, alerts, _) = run(&fixed, "--diagnostic");
+    assert_eq!(alerts, [(frame, lines[..1].to_vec())], "une seule alerte, à la même trame");
+    let (d, alerts, rom) = run(&fixed, "--build");
+    assert_eq!(d.frame, 0, "F5 sans zone de diagnostic");
     assert!(alerts.is_empty());
-    let rom = std::fs::read(folder.join("distribution.gba")).unwrap();
-    assert!(!rom.windows(5).any(|w| w == b".gbs:"), "F8 sans traces");
+    assert!(!rom.windows(5).any(|w| w == b".gbs:"), "F5 sans traces");
 }
-/// Données `@save` : relues dans leur case au démarrage, enregistrées par
-/// Save.checkpoint(). Voir tests/sauvegarde.sh.
+/// Compte ses parties dans une donnée `@save`, relue au démarrage.
+const VISITES: &str = "extends Node2D\n@save(3) var visites = 0\n@save(4) var vu = false\n\nfunc _ready():\n    \
+    visites += 1\n    vu = true\n    if Save.slot_used(1):\n        Save.submit(5)\n    Save.checkpoint()\n";
 #[test]
-#[ignore = "Use tests/sauvegarde.sh to compile the ROM"]
+#[ignore = "mGBA"]
 fn saved_variables() {
-    let Some(source) = std::env::var_os("SAUVEGARDE_ROM") else {
-        return;
-    };
-    let _guard = TEST_CORE.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!("atelier-save-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let rom = dir.join("sauvegarde.gba");
-    std::fs::copy(source, &rom).unwrap();
-    let mut m = Console::new().unwrap();
-    // Cases 3 (visites) et 4 (vu) de l’inventaire, après 60 trames de jeu.
-    let mut play = || {
-        m.open_file(rom.to_str().unwrap(), false).unwrap();
-        for _ in 0..60 {
-            m.step();
-        }
-        m.stop();
-        let data = std::fs::read(rom.with_extension("sav")).unwrap();
-        assert!(recognized(&data));
-        let slot = |i: usize| i32::from_le_bytes(data[416 + i * 4..420 + i * 4].try_into().unwrap());
-        (slot(3), slot(4))
-    };
-    assert_eq!(play(), (1, 1), "première partie");
-    assert_eq!(play(), (2, 1), "visites relues au démarrage");
-    std::fs::remove_dir_all(dir).unwrap();
+    let mut e = Essai::launch(&partie(&VISITES.replace("Save.slot_used(1)", "false")));
+    e.run(60);
+    assert_eq!((e.slot(3), e.slot(4)), (1, 1), "première partie");
+    e.start();
+    e.run(60);
+    assert_eq!((e.slot(3), e.slot(4)), (2, 1), "visites relues au démarrage");
 }
-/// Emplacements de sauvegarde : une partie dans l’emplacement 1 conserve celle
-/// de l’emplacement 0, et chacune reprend son propre compteur. Voir tests/sauvegarde.sh.
+/// Une partie dans l’emplacement 1 conserve celle de l’emplacement 0, et chacune
+/// reprend son propre compteur.
 #[test]
-#[ignore = "Use tests/sauvegarde.sh to compile the ROM"]
+#[ignore = "mGBA"]
 fn save_slots_in_mgba() {
-    let Some(source) = std::env::var_os("EMPLACEMENTS_ROM") else {
-        return;
-    };
-    let _guard = TEST_CORE.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!("atelier-slots-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let rom = dir.join("emplacements.gba");
-    std::fs::copy(source, &rom).unwrap();
-    let mut m = Console::new().unwrap();
+    let mut p = partie(VISITES);
+    p["script"]["accueil"] = "extends Node2D\nvar image = 0\n\nfunc _process(delta):\n    image += 1\n    if image == 20:\n        \
+        if Input.is_action_pressed(\"a\"):\n            Save.load(1, \"jardin\")\n        \
+        else:\n            Save.load(0, \"jardin\")\n"
+        .into();
+    let mut root = p["scene"]["victoire"]["World"].clone();
+    root["script"] = "accueil".into();
+    p["scene"]["titre"] = serde_json::json!({ "World": root });
+    p["start"] = "titre".into();
+    let mut e = Essai::new(&compile(&p, "--build"));
     // Le titre ouvre l’emplacement 1 si A est maintenu, sinon l’emplacement 0.
     // Renvoie le record, puis la case 3 (visites) des emplacements 0 et 1.
     let mut play = |a: bool| {
-        m.open_file(rom.to_str().unwrap(), false).unwrap();
-        key(8, a);
-        for _ in 0..60 {
-            m.step();
-        }
-        key(8, false);
-        m.stop();
-        let data = std::fs::read(rom.with_extension("sav")).unwrap();
-        assert!(recognized(&data), "sauvegarde reconnue par l’EDI");
-        let word = |at: usize| i32::from_le_bytes(data[at..at + 4].try_into().unwrap());
+        e.start();
+        key(A, a);
+        e.run(60);
         let visits = |slot: usize| {
-            let at = slot * 1024 + 412;
-            (word(at) == 0x494e5631).then(|| word(at + 4 + 3 * 4))
+            let at = slot * 256 + 103;
+            (e.word(at) == 0x494e5631).then(|| e.word(at + 4))
         };
-        (record(&data).unwrap(), visits(0), visits(1))
+        (record(&e.saved()).unwrap(), visits(0), visits(1))
     };
     assert_eq!(play(false), (0, Some(1), None), "première partie, emplacement 0");
     assert_eq!(play(true), (0, Some(1), Some(1)), "nouvelle partie, emplacement 1");
     assert_eq!(play(false), (5, Some(2), Some(1)), "reprise de l’emplacement 0");
     assert_eq!(play(true), (5, Some(2), Some(2)), "reprise de l’emplacement 1");
-    std::fs::remove_dir_all(dir).unwrap();
 }
-/// Actions de jeu : `tirer` regroupe B et L, et la gâchette R est lisible en GBS.
-/// Voir tests/actions.sh.
+/// `tirer` regroupe B et L, et la gâchette R est lisible en GBS.
 #[test]
-#[ignore = "Use tests/actions.sh to compile the ROM"]
+#[ignore = "mGBA"]
 fn game_actions_in_mgba() {
-    let Some(source) = std::env::var_os("ACTIONS_ROM") else {
-        return;
-    };
-    let _guard = TEST_CORE.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!("atelier-actions-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let rom = dir.join("actions.gba");
-    std::fs::copy(source, &rom).unwrap();
-    let mut m = Console::new().unwrap();
-    m.open_file(rom.to_str().unwrap(), false).unwrap();
-    let press = |m: &Console, id| {
-        for _ in 0..20 {
-            m.step();
-        }
-        key(id, true);
-        for _ in 0..4 {
-            m.step();
-        }
-        key(id, false);
-    };
-    press(&m, 10); // L
-    press(&m, 0); // B
-    press(&m, 8); // A, hors de l’action
-    press(&m, 11); // R
-    for _ in 0..20 {
-        m.step();
-    }
-    m.stop();
-    let data = std::fs::read(rom.with_extension("sav")).unwrap();
-    assert!(recognized(&data));
-    let slot = |i: usize| i32::from_le_bytes(data[416 + i * 4..420 + i * 4].try_into().unwrap());
-    assert_eq!((slot(1), slot(2)), (2, 1), "deux tirs, puis R");
-    std::fs::remove_dir_all(dir).unwrap();
-}
-/// Syntaxe proche de GDScript (tests/gdscript.gbs) : la ROM F8 range ses
-/// résultats dans l’inventaire, la ROM F7 trace print(). Voir tests/gdscript.sh.
-#[test]
-#[ignore = "Use tests/gdscript.sh to compile the ROMs"]
-fn data_in_mgba() {
-    let Some(folder) = std::env::var_os("DONNEES_ROMS") else {
-        return;
-    };
-    let folder = std::path::PathBuf::from(folder);
-    let _guard = TEST_CORE.lock().unwrap_or_else(|e| e.into_inner());
-    let p: serde_json::Value =
-        crate::disk::load(&folder).unwrap();
-    let mut m = Console::new().unwrap();
-    let rom = folder.join("distribution.gba");
-    m.open_file(rom.to_str().unwrap(), false).unwrap();
-    for _ in 0..30 {
-        m.step();
-    }
-    // Capture en PPM, convertie en PNG par tests/donnees.sh.
-    {
-        let shot = ImageSurface::create(Format::Rgb24, 240, 160).unwrap();
-        {
-            let c = gtk::cairo::Context::new(&shot).unwrap();
-            c.set_source_surface(frame().unwrap(), 0., 0.).unwrap();
-            c.paint().unwrap();
-        }
-        let stride = shot.stride() as usize;
-        let d = shot.take_data().unwrap();
-        let mut ppm = b"P6 240 160 255\n".to_vec();
-        for y in 0..160 {
-            for x in 0..240 {
-                let i = y * stride + x * 4;
-                ppm.extend([d[i + 2], d[i + 1], d[i]]);
-            }
-        }
-        std::fs::write(folder.join("ecran.ppm"), ppm).unwrap();
-    }
-    m.stop();
-    let data = std::fs::read(rom.with_extension("sav")).unwrap();
-    assert!(recognized(&data));
-    let slots: Vec<i32> = (0..18)
-        .map(|i| i32::from_le_bytes(data[416 + i * 4..420 + i * 4].try_into().unwrap()))
-        .collect();
-    assert_eq!(slots, [5, 24, 60, 42, 73, 11, 8, 1, 32, 0, 15, 1, 7, 1, 44, 40, 2, 12]);
-    let mut d = Diagnostics::new(&p);
-    m.open_file(folder.join("diagnostic.gba").to_str().unwrap(), false)
-        .unwrap();
-    for _ in 0..30 {
-        m.step();
-        m.diagnostic_frame(&mut d);
-    }
-    m.stop();
-    assert!(
-        d.events.iter().any(|e| e.contains("partie.gbs:58 print sac  ·  2")),
-        "{:?}",
-        d.events
+    let mut p = partie(
+        "extends Node2D\n\nfunc _process(delta):\n    if Input.is_action_just_pressed(\"tirer\"):\n        \
+         Save.set(1, Save.get(1) + 1)\n        Save.checkpoint()\n    if Input.is_action_just_pressed(\"r\"):\n        \
+         Save.set(2, Save.get(2) + 1)\n        Save.checkpoint()\n",
     );
-}
-#[test]
-#[ignore]
-fn await_receivers_in_mgba() {
-    check_await_receivers("RECEPTION_ROMS", &[1, 2, 111], "partie.gbs:24 print fin  ·  111");
-}
-#[test]
-#[ignore]
-fn await_receiver_parameters_in_mgba() {
-    check_await_receivers(
-        "RECEPTION_PARAMETRES_ROMS",
-        &[12, 12, 14, 16, 16, 20, 34, 0, 2, 2],
-        "partie.gbs:37 print parametre  ·  7",
-    );
-}
-#[test]
-#[ignore]
-fn inherited_scenes_in_mgba() {
-    check_await_receivers(
-        "HERITAGE_ROMS",
-        &[77, 55, 30, 1, 7],
-        "partie.gbs:12 print heritage  ·  77",
-    );
+    p["actions"] = serde_json::json!({"tirer": ["b", "l"]});
+    let e = Essai::launch(&p);
+    for id in [L, B, A, R] {
+        e.run(20);
+        e.hold(id, 4);
+    }
+    e.run(20);
+    assert_eq!((e.slot(1), e.slot(2)), (2, 1), "deux tirs, puis R");
 }

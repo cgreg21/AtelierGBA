@@ -304,12 +304,12 @@ pub struct Diagnostics {
     pub layout: Vec<(String, Vec<String>, Vec<(String, String)>)>,
 }
 
-#[cfg(test)]
-static TEST_CORE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+mod diagnostics;
 
 #[cfg(test)]
 mod campaign_tests;
-mod diagnostics;
+#[cfg(test)]
+mod essai;
 #[cfg(test)]
 mod game_tests;
 #[cfg(test)]
@@ -318,5 +318,3 @@ mod language_tests;
 mod movement_tests;
 #[cfg(test)]
 mod save_tests;
-#[cfg(test)]
-use self::language_tests::check_await_receivers;

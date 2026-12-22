@@ -1,261 +1,164 @@
+use super::essai::*;
 use super::*;
+/// Cadence d’une animation et sprites plus grands que ceux du matériel.
 #[test]
-#[ignore = "ROM de mesure créée par tests/validation_sprites.py"]
+#[ignore = "mGBA"]
 fn timeline_and_pieces() {
-    let path = std::env::var_os("MESURE_ROM").expect("MESURE_ROM requise pour le test des grands sprites");
-    let _guard = TEST_CORE.lock().unwrap_or_else(|e| e.into_inner());
-    let mut m = Console::new().unwrap();
-    m.open_file(path.to_str().unwrap(), false).unwrap();
-    for _ in 0..90 {
-        m.step();
+    let mut p = template(include_str!("../../templates/relais.json"));
+    let crete = p["scene"]["crete"].clone();
+    let actor = |asset: &str, x: i32| {
+        let mut n = crete["Hero"].clone();
+        n["type"] = "Sprite2D".into();
+        n["asset"] = asset.into();
+        n["x"] = x.into();
+        n["y"] = 0.into();
+        n["sequence"] = "".into();
+        n["animation"] = serde_json::Value::Null;
+        n
+    };
+    let mut hero = actor("robot", 0);
+    hero["type"] = "AnimatedSprite2D".into();
+    hero["animation"] = crete["Hero"]["animation"].clone();
+    hero["animation"]["default"] = "marche".into();
+    let mut world = crete["World"].clone();
+    world["script"] = "".into();
+    p["scene"] = serde_json::json!({"crete": {
+        "World": world, "Hero": hero, "Grand": actor("grand", -75), "Boss": actor("boss", 64),
+    }});
+    p["script"] = serde_json::json!({});
+    for (name, w, h, color) in [("grand", 32, 48, 2), ("boss", 96, 96, 5)] {
+        p["sprite"][name] = serde_json::json!({"width": w, "height": h, "pixels": vec![color; w * h]});
     }
-    let p: serde_json::Value = serde_json::from_str(include_str!("../../templates/relais.json")).unwrap();
-    let clip = &p["scene"]["crete"]["Hero"]["animation"]["clips"]["marche"];
+    let e = Essai::launch(&p);
+    e.run(90);
     let mut images = vec![];
     for _ in 0..60 {
-        m.step();
-        let f = frame().unwrap();
-        let bpp = if f.format() == Format::Rgb16_565 { 2 } else { 4 };
-        let stride = f.stride() as usize;
-        f.with_data(|pixels| {
-            let pixel = |x: usize, y: usize| &pixels[y * stride + x * bpp..y * stride + (x + 1) * bpp];
-            for (x, y, w, h) in [(29, 56, 32, 48), (136, 32, 96, 96)] {
-                let color = pixel(x, y);
-                assert_ne!(color, pixel(0, 0));
-                for j in y..y + h {
-                    for i in x..x + w {
-                        assert_eq!(pixel(i, j), color);
-                    }
-                }
-                assert_eq!(pixel(x + w, y), pixel(0, 0));
-            }
-            let mut center = vec![];
-            for y in 72..88 {
-                for x in 112..128 {
-                    center.extend_from_slice(pixel(x, y));
-                }
-            }
-            images.push(center);
-        })
-        .unwrap();
+        e.run(1);
+        let screen = e.pixels();
+        let pixel = |x: usize, y: usize| screen[y * 240 + x];
+        for (x, y, w, h) in [(29, 56, 32, 48), (136, 32, 96, 96)] {
+            let color = pixel(x, y);
+            assert_ne!(color, pixel(0, 0));
+            assert!((y..y + h).all(|j| (x..x + w).all(|i| pixel(i, j) == color)));
+            assert_eq!(pixel(x + w, y), pixel(0, 0));
+        }
+        images.push((72..88).flat_map(|y| screen[y * 240 + 112..][..16].to_vec()).collect::<Vec<_>>());
     }
-    let changes = images
-        .windows(2)
-        .enumerate()
-        .filter_map(|(i, f)| (f[0] != f[1]).then_some(i + 1))
-        .collect::<Vec<_>>();
-    let model = (1..60)
+    let changes: Vec<_> = (1..60).filter(|&i| images[i] != images[i - 1]).collect();
+    let clip = &crete["Hero"]["animation"]["clips"]["marche"];
+    let model: Vec<_> = (1..60)
         .filter(|&i| crate::animation::frame(clip, i) != crate::animation::frame(clip, i - 1))
-        .collect::<Vec<_>>();
+        .collect();
     assert!(changes.len() >= model.len());
     for (a, b) in changes.iter().zip(&model) {
-        assert_eq!(a - changes[0], b - model[0]);
+        assert_eq!(a - changes[0], *b as usize - model[0] as usize);
     }
 }
 #[test]
-#[ignore = "Nécessite la ROM de campagne Les Trois Balises"]
+#[ignore = "mGBA"]
 fn three_beacons() {
-    let _guard = TEST_CORE.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!(
-        "atelier-balises-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir(&dir).unwrap();
-    let rom = dir.join("balises.gba");
-    std::fs::copy(
-        std::env::var("BALISES_ROM").unwrap_or_else(|_| "exemples/balises.gba".into()),
-        &rom,
-    )
-    .unwrap();
-    let path = rom.to_str().unwrap();
-    let sav = rom.with_extension("sav");
-    let mut m = Console::new().unwrap();
-    let run = |m: &Console, id, n| {
-        if id != 0 {
-            key(id, true);
-        }
-        for _ in 0..n {
-            m.step();
-        }
-        if id != 0 {
-            key(id, false);
-        }
-        for _ in 0..40 {
-            m.step();
-        }
+    let mut e = Essai::launch(&template(include_str!("../../templates/balises.json")));
+    let run = |e: &Essai, id, n| {
+        e.hold(id, n);
+        e.run(40);
     };
-    let state = || {
-        let data = std::fs::read(&sav).expect("aucun point de reprise");
-        assert!(recognized(&data));
-        let word = |i: usize| u32::from_le_bytes(data[i * 4..i * 4 + 4].try_into().unwrap());
-        (word(5), [word(104), word(105), word(106), word(107)], word(1))
-    };
-    m.open_file(path, false).unwrap();
-    run(&m, 0, 110);
-    run(&m, 5, 2);
-    run(&m, 8, 2);
-    assert_eq!(std::fs::read(&sav).unwrap()[432], 2, "choix mémorisé");
-    run(&m, 7, 43);
-    assert_eq!(state(), (1, [1, 0, 0, 0], 0));
-    run(&m, 6, 6);
-    assert_eq!(state().0, 0, "retour au village");
-    run(&m, 7, 8);
-    assert_eq!(state().0, 1);
-    run(&m, 7, 500);
-    assert_eq!(state(), (1, [1, 1, 0, 0], 0));
-    let mut broken = std::fs::read(&sav).unwrap();
+    // Scène, quatre premières cases de l’inventaire, record.
+    let state = |e: &Essai| (e.word(5), [0, 1, 2, 3].map(|i| e.slot(i)), e.word(1));
+    e.run(150);
+    run(&e, DOWN, 2);
+    run(&e, A, 2);
+    assert_eq!(e.saved()[432], 2, "choix mémorisé");
+    run(&e, RIGHT, 43);
+    assert_eq!(state(&e), (1, [1, 0, 0, 0], 0));
+    run(&e, LEFT, 6);
+    assert_eq!(state(&e).0, 0, "retour au village");
+    run(&e, RIGHT, 8);
+    assert_eq!(state(&e).0, 1);
+    run(&e, RIGHT, 500);
+    assert_eq!(state(&e), (1, [1, 1, 0, 0], 0));
+    let mut broken = e.saved();
     broken[416] ^= 1;
     assert!(!recognized(&broken));
-    m.stop();
-    m.open_file(path, false).unwrap();
-    run(&m, 0, 100);
-    assert_eq!(state(), (1, [1, 1, 0, 0], 0));
-    run(&m, 7, 510);
-    run(&m, 5, 222);
-    assert_eq!(state().0, 2, "traversée de la forêt");
-    run(&m, 7, 30);
-    assert_eq!(state(), (2, [1, 1, 1, 1], 0));
-    run(&m, 7, 24);
-    assert_eq!(state().2, 3, "victoire");
-    run(&m, 3, 2);
-    assert_eq!(state(), (0, [0, 0, 0, 0], 3));
-    m.stop();
-    std::fs::remove_dir_all(dir).unwrap();
+    e.start();
+    e.run(140);
+    assert_eq!(state(&e), (1, [1, 1, 0, 0], 0));
+    run(&e, RIGHT, 510);
+    run(&e, DOWN, 222);
+    assert_eq!(state(&e).0, 2, "traversée de la forêt");
+    run(&e, RIGHT, 30);
+    assert_eq!(state(&e), (2, [1, 1, 1, 1], 0));
+    run(&e, RIGHT, 24);
+    assert_eq!(state(&e).2, 3, "victoire");
+    run(&e, START, 2);
+    assert_eq!(state(&e), (0, [0, 0, 0, 0], 3));
 }
+/// Combat du RPG : quatre attaques donnent dix points, gardés à la reprise.
 #[test]
-#[ignore = "Modèles RPG et action compilés, mGBA requis"]
-fn genre_campaigns() {
-    let _guard = TEST_CORE.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!(
-        "atelier-genres-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir(&dir).unwrap();
-    let mut m = Console::new().unwrap();
-    for (name, slot, expected) in [("rpg", 0usize, 10u32), ("action", 1, 1)] {
-        let rom = dir.join(format!("{name}.gba"));
-        std::fs::copy(
-            std::env::var(format!("{}_ROM", name.to_uppercase()))
-                .unwrap_or_else(|_| format!("exemples/{name}.gba")),
-            &rom,
-        )
-        .unwrap();
-        m.open_file(rom.to_str().unwrap(), false).unwrap();
-        for _ in 0..110 {
-            m.step();
-        }
-        if name == "rpg" {
-            key(7, true);
-            for _ in 0..62 {
-                m.step();
-            }
-            key(7, false);
-            for _ in 0..4 {
-                for _ in 0..90 {
-                    m.step();
-                }
-                key(8, true);
-                m.step();
-                key(8, false);
-                m.step();
-            }
-        } else {
-            key(7, true);
-            for i in 0..86 {
-                key(8, i % 4 == 0);
-                m.step();
-            }
-            key(8, false);
-            key(7, false);
-        }
-        for _ in 0..90 {
-            m.step();
-        }
-        m.stop();
-        let data = std::fs::read(rom.with_extension("sav")).unwrap();
-        assert!(recognized(&data));
-        let at = 416 + slot * 4;
-        assert_eq!(
-            u32::from_le_bytes(data[at..at + 4].try_into().unwrap()),
-            expected,
-            "{name}"
-        );
-        m.open_file(rom.to_str().unwrap(), false).unwrap();
-        for _ in 0..120 {
-            m.step();
-        }
-        m.stop();
-        assert_eq!(
-            &std::fs::read(rom.with_extension("sav")).unwrap()[at..at + 4],
-            &data[at..at + 4]
-        );
+#[ignore = "mGBA"]
+fn rpg_campaign() {
+    let mut e = Essai::launch(&template(include_str!("../../templates/rpg.json")));
+    e.run(110);
+    e.hold(RIGHT, 62);
+    for _ in 0..4 {
+        e.run(90);
+        e.hold(A, 1);
+        e.run(1);
     }
-    std::fs::remove_dir_all(dir).unwrap();
+    keeps(&mut e, 0, 10);
 }
+/// Salle de l’action-aventure : coups répétés en avançant.
 #[test]
-#[ignore = "Comparer la ROM F7 des Trois Balises à la distribution, libretro-mGBA requis"]
+#[ignore = "mGBA"]
+fn action_campaign() {
+    let mut e = Essai::launch(&template(include_str!("../../templates/action.json")));
+    e.run(110);
+    key(RIGHT, true);
+    for i in 0..86 {
+        key(A, i % 4 == 0);
+        e.run(1);
+    }
+    clear();
+    keeps(&mut e, 1, 1);
+}
+/// La case vaut `expected`, encore après une nouvelle partie.
+fn keeps(e: &mut Essai, slot: usize, expected: i32) {
+    e.run(90);
+    assert_eq!(e.slot(slot), expected);
+    e.start();
+    e.run(120);
+    assert_eq!(e.slot(slot), expected);
+}
+/// La ROM F7 publie la scène et ses nœuds, celle de F5 rien. Affiche leur coût.
+#[test]
+#[ignore = "mGBA"]
 fn diagnostic_cost() {
-    let _guard = TEST_CORE.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!(
-        "atelier-traces-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir(&dir).unwrap();
-    let p = serde_json::from_str(include_str!("../../templates/balises.json")).unwrap();
-    let mut m = Console::new().unwrap();
-    for (name, src, debug) in [
-        ("F8", "exemples/balises.gba".to_owned(), false),
-        (
-            "F7",
-            std::env::var("BALISES_DEBUG").expect("BALISES_DEBUG doit contenir le chemin de diagnostic.gba"),
-            true,
-        ),
-    ] {
-        let path = dir.join(format!("{name}.gba"));
-        let size = std::fs::copy(src, &path).unwrap();
+    let p = template(include_str!("../../templates/balises.json"));
+    for command in ["--build", "--diagnostic"] {
+        let debug = command == "--diagnostic";
+        let rom = compile(&p, command);
+        let mut e = Essai::new(&rom);
+        e.start();
         let mut d = Diagnostics::new(&p);
-        m.open_file(path.to_str().unwrap(), false).unwrap();
-        for _ in 0..120 {
-            m.step();
-        }
-        key(8, true);
-        m.step();
-        key(8, false);
-        for _ in 0..20 {
-            m.step();
-        }
-        m.diagnostic_frame(&mut d);
+        e.run(120);
+        e.hold(A, 1);
+        e.run(20);
+        e.m.diagnostic_frame(&mut d);
         assert_eq!(d.frame > 0, debug);
         if debug {
             assert_eq!(d.scene, 0);
             assert_eq!(d.nodes.len(), p["scene"]["village"].as_object().unwrap().len());
         }
-        let mut times = vec![];
-        for _ in 0..5 {
+        let mut times = [0; 5].map(|_| {
             let start = std::time::Instant::now();
             for _ in 0..120 {
-                m.step();
+                e.m.step();
                 if debug {
-                    m.diagnostic_frame(&mut d);
+                    e.m.diagnostic_frame(&mut d);
                 }
             }
-            times.push(start.elapsed().as_micros());
-        }
+            start.elapsed().as_micros()
+        });
         times.sort();
-        println!("{name} · {size} octets · médiane de {} µs pour 120 trames", times[2]);
-        m.stop();
+        println!("{command} · {} octets · médiane de {} µs pour 120 trames", rom.len(), times[2]);
     }
-    std::fs::remove_dir_all(dir).unwrap();
 }
