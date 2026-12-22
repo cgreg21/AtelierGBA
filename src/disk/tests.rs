@@ -87,3 +87,43 @@ fn foreign_bmp_and_bad_names() {
     assert!(load(&dir).unwrap_err().to_string().contains("déjà pris"));
     fs::remove_dir_all(dir).unwrap();
 }
+
+fn luciole() -> Value {
+    serde_json::from_str(include_str!("../../templates/luciole.json")).unwrap()
+}
+
+#[test]
+fn failed_move_keeps_the_original() {
+    let mut p = luciole();
+    let dir = temp("echec");
+    create(&dir, &p).unwrap();
+    // Un fichier occupe le nom du dossier de destination.
+    fs::write(dir.join("persos"), "").unwrap();
+    usages::set_folder(&mut p, "sprite", "pilote", "persos").unwrap();
+    assert!(save(&dir, &p).is_err());
+    assert!(dir.join("pilote.bmp").is_file());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn outside_changes_survive_a_save() {
+    let mut p = luciole();
+    let dir = temp("exterieur");
+    create(&dir, &p).unwrap();
+    // git pull pendant que le projet est ouvert : un script de plus, un autre modifié.
+    fs::write(dir.join("nouveau.gbs"), "func _ready():\n    pass\n").unwrap();
+    fs::write(dir.join("fin.gbs"), "# modifié ailleurs\n").unwrap();
+    p["distribution"] = json!({"name": "essai", "version": "2"});
+    save(&dir, &p).unwrap();
+    assert!(dir.join("nouveau.gbs").is_file());
+    assert_eq!(fs::read_to_string(dir.join("fin.gbs")).unwrap(), "# modifié ailleurs\n");
+    // À la réouverture, l’EDI les connaît : il peut les modifier et les supprimer.
+    let mut p = open(&dir).unwrap();
+    assert_eq!(p["script"]["fin"], "# modifié ailleurs\n");
+    p["script"]["fin"] = "# modifié ici\n".into();
+    p["script"].as_object_mut().unwrap().shift_remove("nouveau");
+    save(&dir, &p).unwrap();
+    assert!(!dir.join("nouveau.gbs").exists());
+    assert_eq!(load(&dir).unwrap(), p);
+    fs::remove_dir_all(dir).unwrap();
+}

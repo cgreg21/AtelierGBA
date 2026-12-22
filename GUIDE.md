@@ -80,7 +80,7 @@ Un projet est un dossier qui ne contient que ses sources :
 
 Les dossiers du panneau Système de fichiers sont de vrais sous-dossiers. Ranger, renommer ou supprimer une ressource déplace ou retire son fichier au prochain Ctrl+S. Seuls les fichiers modifiés sont réécrits. À l’ouverture, chaque fichier reconnu, sous-dossiers compris, devient une ressource. Un nom de fichier doit suivre les règles habituelles (minuscules, chiffres et `_`) et n’être pris qu’une fois, tous genres confondus. Un BMP 8, 24 ou 32 bits dessiné ailleurs est ramené aux couleurs de la palette les plus proches. Les fichiers et dossiers cachés, comme `.git`, sont ignorés.
 
-Les compilations (`jeu/`, `essai/`, `diagnostic/`), `compilation.log`, la disposition des panneaux, les copies de secours et la version précédente du projet restent hors du dossier, dans `~/.cache/atelier-gba/projets/`. Une modification faite sur le disque pendant que le projet est ouvert n’est relue qu’à la prochaine ouverture.
+Les compilations (`jeu/`, `essai/`, `diagnostic/`), `compilation.log`, la disposition des panneaux, les copies de secours et la version précédente du projet restent hors du dossier, dans `~/.cache/atelier-gba/projets/`. Une modification faite sur le disque pendant que le projet est ouvert n’est relue qu’à la prochaine ouverture. D’ici là, Ctrl+S ne touche pas aux fichiers ajoutés ou modifiés ailleurs, par exemple par `git pull`, sauf si la même ressource a aussi changé dans l’EDI : c’est alors la version de l’EDI qui est gardée. Les réglages de `projet.atelier` suivent la même règle.
 
 ## Choisir un projet
 

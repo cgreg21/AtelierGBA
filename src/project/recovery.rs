@@ -1,12 +1,10 @@
-use crate::{project, scene};
+use crate::{disk::replace, project, scene};
 use serde_json::Value;
-use std::{
-    fs,
-    io::{self, Write},
-    path::Path,
-};
+use std::{fs, io, path::Path};
 
 const PREVIOUS: &str = "precedent.json";
+/// Copie mise de côté quand elle ne peut plus être relue.
+const UNREADABLE: &str = "illisible.json";
 pub fn parse(bytes: &[u8]) -> io::Result<Value> {
     let p: Value = serde_json::from_slice(bytes)?;
     project::validate(&p).map_err(io::Error::other)?;
@@ -18,35 +16,17 @@ pub fn parse(bytes: &[u8]) -> io::Result<Value> {
 pub fn previous(folder: &Path) -> io::Result<Value> {
     parse(&fs::read(folder.join(PREVIOUS))?)
 }
-fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
-    let temp = path.with_extension(format!("json.{}.tmp", std::process::id()));
-    let mut file = fs::File::create_new(&temp)?;
-    let result = (|| {
-        file.write_all(data)?;
-        file.sync_all()?;
-        fs::rename(&temp, path)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(temp);
-    }
-    result
-}
 pub fn save(folder: &Path, p: &Value) -> io::Result<()> {
     let path = folder.join("dernier.json");
     let bytes = serde_json::to_vec_pretty(p)?;
     match fs::read(&path) {
-        Ok(old) => {
-            if old == bytes {
-                return Ok(());
-            }
-            let prior = parse(&old)
-                .map_err(|e| io::Error::other(format!("Fichier sur disque illisible, copie conservée · {e}")))?;
+        Ok(old) if old == bytes => return Ok(()),
+        Ok(old) => match parse(&old) {
             // JSON object order affects scene indices and the starting node.
-            if serde_json::to_vec_pretty(&prior)? == bytes {
-                return Ok(());
-            }
-            replace(&folder.join(PREVIOUS), &old)?;
-        }
+            Ok(prior) if serde_json::to_vec_pretty(&prior)? == bytes => return Ok(()),
+            Ok(_) => replace(&folder.join(PREVIOUS), &old)?,
+            Err(_) => fs::rename(&path, folder.join(UNREADABLE))?,
+        },
         Err(e) if e.kind() == io::ErrorKind::NotFound => (),
         Err(e) => return Err(e),
     }
@@ -65,11 +45,25 @@ fn keep_last_distinct_project() {
     save(&dir, &p).unwrap();
     save(&dir, &p).unwrap();
     assert_eq!(previous(&dir).unwrap(), old);
+    // Une copie abîmée est mise de côté sans bloquer l’enregistrement.
     fs::write(dir.join("dernier.json"), b"{").unwrap();
-    assert!(save(&dir, &p).is_err());
+    save(&dir, &p).unwrap();
     assert_eq!(previous(&dir).unwrap(), old);
-    assert_eq!(fs::read(dir.join("dernier.json")).unwrap(), b"{");
+    assert_eq!(fs::read(dir.join(UNREADABLE)).unwrap(), b"{");
+    assert_eq!(parse(&fs::read(dir.join("dernier.json")).unwrap()).unwrap(), p);
     fs::remove_dir_all(dir).unwrap();
+}
+#[test]
+fn an_invalid_state_does_not_block_later_saves() {
+    let dir = std::env::temp_dir().join(format!("atelier-invalide-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let good: Value = serde_json::from_str(include_str!("../../templates/relais.json")).unwrap();
+    let mut bad = good.clone();
+    bad["start"] = "absente".into();
+    save(&dir, &bad).unwrap();
+    let result = save(&dir, &good);
+    fs::remove_dir_all(dir).unwrap();
+    result.unwrap();
 }
 
 fn session_file(folder: &Path) -> std::path::PathBuf {

@@ -271,10 +271,8 @@ impl Dock {
         if testing() {
             return;
         }
-        let tmp = format!("{FILE}.tmp");
-        if let Err(e) = fs::write(&tmp, serde_json::to_string_pretty(&*self.layout.borrow()).unwrap())
-            .and_then(|_| fs::rename(&tmp, FILE))
-        {
+        let layout = serde_json::to_vec_pretty(&*self.layout.borrow()).unwrap();
+        if let Err(e) = crate::disk::replace(std::path::Path::new(FILE), &layout) {
             self.status.set_text(&format!("Disposition non enregistrée · {e}"))
         }
     }

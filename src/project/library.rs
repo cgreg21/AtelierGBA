@@ -98,66 +98,27 @@ pub fn menu(st: &Rc<Studio>, name: &str) -> gtk::MenuButton {
             list.append(&b);
         }
     });
-    for (i, (title, mode)) in [
-        ("Nouveau", 0),
-        ("Plateforme", 1),
-        ("Ascension", 3),
-        ("Luciole", 4),
-        ("Patrouille", 5),
-        ("Aventure", 6),
-        ("Relais", 7),
-        ("Trois Balises", 9),
-        ("RPG", 10),
-        ("Action-aventure", 11),
-        ("Dupliquer", 2),
-        ("Récupérer", 8),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let b = gtk::Button::with_label(title);
+    const DUPLICATE: &str = "Dupliquer";
+    const RECOVER: &str = "Récupérer";
+    for (i, title) in TEMPLATES.into_iter().chain([DUPLICATE, RECOVER]).enumerate() {
+        let b = gtk::Button::with_label(if title == "Vide" { "Nouveau" } else { title });
         let st = st.clone();
         let field = field.clone();
         let e = error.clone();
         b.connect_clicked(move |_| {
             let name = field.text().trim().to_owned();
-            if mode == 8 {
-                match recover(&name).and_then(|_| open(&name)) {
-                    Ok(()) => e.set_text("Version précédente ouverte dans une copie"),
-                    Err(error) => e.set_text(&error.to_string()),
-                }
-                return;
-            }
-            let p = if mode == 10 {
-                rpg()
-            } else if mode == 11 {
-                action()
-            } else if mode == 9 {
-                beacons()
-            } else if mode == 7 {
-                relay()
-            } else if mode == 6 {
-                serde_json::from_str(include_str!("../../templates/aventure.json")).unwrap()
-            } else if mode == 5 {
-                serde_json::from_str(include_str!("../../templates/patrouille.json")).unwrap()
-            } else if mode == 4 {
-                serde_json::from_str(include_str!("../../templates/luciole.json")).unwrap()
-            } else if mode == 3 {
-                serde_json::from_str(include_str!("../../templates/ascension.json")).unwrap()
-            } else if mode == 1 {
-                platform()
-            } else if mode == 2 {
-                st.data.borrow().clone()
-            } else {
-                starter()
+            let created = match title {
+                RECOVER => recover(&name),
+                DUPLICATE => create(&name, &st.data.borrow()),
+                _ => template_named(title).and_then(|p| create(&name, &p)),
             };
-            if let Err(msg) = create(&name, &p).and_then(|_| open(&name)) {
-                e.set_text(&msg.to_string())
-            } else {
-                e.set_text("Projet ouvert dans une autre fenêtre")
-            }
+            e.set_text(&match created.and_then(|_| open(&name)) {
+                Ok(()) if title == RECOVER => "Version précédente ouverte dans une copie".into(),
+                Ok(()) => "Projet ouvert dans une autre fenêtre".into(),
+                Err(error) => error.to_string(),
+            });
         });
-        if mode == 8 {
+        if title == RECOVER {
             b.set_tooltip_text(Some("Copier la version précédente du projet actif sous un nouveau nom"));
         }
         actions.attach(&b, i as i32 % 3, i as i32 / 3, 1, 1);
@@ -166,14 +127,8 @@ pub fn menu(st: &Rc<Studio>, name: &str) -> gtk::MenuButton {
 }
 #[test]
 fn template() {
-    assert!(code(&starter()).unwrap().contains("n_Hero.control"));
+    assert!(code(&template_named("Vide").unwrap()).unwrap().contains("n_Hero.control"));
     assert!(folder("../test").is_err())
-}
-#[test]
-fn genres() {
-    for p in [rpg(), action()] {
-        code(&p).unwrap();
-    }
 }
 pub fn restore_snapshot(name: &str) -> io::Result<()> {
     create(name, &recovery::latest(Path::new("."))?)
@@ -187,19 +142,20 @@ pub fn recover(name: &str) -> io::Result<()> {
     crate::services::projects::recover_in(&projects(), name, Path::new(".")).map(|_| ())
 }
 pub fn new_project(name: &str, template: Option<&str>) -> io::Result<()> {
-    match template {
-        None => create(name, &starter()),
-        Some("rpg") => create(name, &rpg()),
-        Some("action") => create(name, &action()),
-        Some("balises") => create(name, &beacons()),
-        Some("relais") => create(name, &relay()),
-        _ => Err(io::Error::other("Modèle inconnu")),
-    }
+    let title = match template {
+        None => "Vide",
+        Some("rpg") => "RPG",
+        Some("action") => "Action-aventure",
+        Some("balises") => "Trois Balises",
+        Some("relais") => "Relais",
+        Some(other) => return Err(io::Error::other(format!("Modèle inconnu · {other}"))),
+    };
+    create(name, &template_named(title)?)
 }
 
 #[test]
 fn platform_signals() {
-    let mut p = platform();
+    let mut p = template_named("Plateforme").unwrap();
     let cpp = code(&p).unwrap();
     assert!(cpp.contains("n_Hero.control(2,352,true,5"));
     assert!(cpp.contains("n_Camera.wx()") && cpp.contains("n_Guide.finished"));
@@ -219,7 +175,7 @@ fn platform_signals() {
 
 #[test]
 fn relay_template() {
-    let p = relay();
+    let p = template_named("Relais").unwrap();
     assert_eq!(p["start"], "crete");
     assert_eq!(p["scene"]["crete"]["Garde"]["instance"], "ennemi");
     assert_eq!(p["scene"]["vallee"]["Garde"]["instance"], "ennemi");

@@ -7,9 +7,10 @@ use crate::{project, sprites, usages};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Mutex, OnceLock},
 };
 
 /// Fichier de réglages d’un dossier source, l’équivalent de `project.godot`.
@@ -24,6 +25,12 @@ pub const KINDS: [(&str, &str); 5] = [
 ];
 
 static SOURCE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Fichiers d’un projet : chemin relatif → contenu.
+type Files = BTreeMap<PathBuf, Vec<u8>>;
+/// Par dossier, fichiers tels que l’EDI les a ouverts ou enregistrés. Ce qui en
+/// diffère a changé dans l’EDI ; le reste du dossier ne lui appartient pas.
+static KNOWN: Mutex<BTreeMap<PathBuf, Files>> = Mutex::new(BTreeMap::new());
 
 /// Dossier source du projet ouvert, s’il s’agit d’un dossier source.
 pub fn source() -> Option<&'static Path> {
@@ -83,7 +90,8 @@ fn scan(dir: &Path) -> io::Result<Vec<(String, String, &'static str, PathBuf)>> 
     let mut found = vec![];
     let mut stack = vec![(dir.to_owned(), String::new())];
     while let Some((here, rel)) = stack.pop() {
-        for entry in fs::read_dir(&here)?.flatten() {
+        for entry in fs::read_dir(&here)? {
+            let entry = entry?;
             let name = entry.file_name().to_string_lossy().to_string();
             if name.starts_with('.') {
                 continue;
@@ -165,8 +173,16 @@ pub fn load(dir: &Path) -> io::Result<Value> {
     Ok(p)
 }
 
-/// Fichiers voulus pour `p` : chemin relatif → contenu.
-fn files(p: &Value) -> io::Result<BTreeMap<PathBuf, Vec<u8>>> {
+/// Lit un dossier source pour l’éditer : [`save`] saura ce qui a changé depuis.
+pub fn open(dir: &Path) -> io::Result<Value> {
+    let p = load(dir)?;
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    known.insert(dir.to_owned(), files(&p)?);
+    Ok(p)
+}
+
+/// Fichiers voulus pour `p`.
+fn files(p: &Value) -> io::Result<Files> {
     let mut out = BTreeMap::new();
     let mut manifest = p.clone();
     let obj = manifest
@@ -208,39 +224,54 @@ fn files(p: &Value) -> io::Result<BTreeMap<PathBuf, Vec<u8>>> {
     Ok(out)
 }
 
-/// Écrit `p` dans le dossier source : seuls les fichiers modifiés sont réécrits, et
-/// les sources d’une ressource supprimée, renommée ou déplacée sont retirées.
+/// Remplace un fichier d’un coup : en cas d’échec, l’ancien contenu reste intact.
+pub fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
+    let mut temp = path.as_os_str().to_owned();
+    temp.push(format!(".{}.tmp", std::process::id()));
+    let result = (|| {
+        let mut file = fs::File::create(&temp)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        fs::rename(&temp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    result
+}
+
+/// Écrit dans le dossier source ce qui a changé dans l’EDI, puis retire les sources
+/// d’une ressource supprimée, renommée ou déplacée. Les fichiers ajoutés ou modifiés
+/// par un autre programme restent en place s’ils n’ont pas changé dans l’EDI.
 pub fn save(dir: &Path, p: &Value) -> io::Result<()> {
     let wanted = files(p)?;
-    let mut emptied = BTreeSet::new();
-    for (_, _, _, path) in scan(dir)? {
-        let rel = path.strip_prefix(dir).unwrap_or(&path).to_owned();
-        if !wanted.contains_key(&rel) {
-            fs::remove_file(&path)?;
-            if let Some(parent) = path.parent() {
-                emptied.insert(parent.to_owned());
-            }
-        }
-    }
+    let mut all = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    let known = all.entry(dir.to_owned()).or_default();
     for (rel, bytes) in &wanted {
         let path = dir.join(rel);
-        if fs::read(&path).is_ok_and(|old| old == *bytes) {
+        if known.get(rel) == Some(bytes) && path.is_file() {
             continue;
         }
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let temp = path.with_extension(format!("{}.tmp", std::process::id()));
-        fs::write(&temp, bytes)?;
-        fs::rename(&temp, &path)?;
+        if !fs::read(&path).is_ok_and(|old| old == *bytes) {
+            replace(&path, bytes)?;
+        }
+        known.insert(rel.clone(), bytes.clone());
     }
-    // Un dossier vidé par un déplacement disparaît, sauf la racine.
-    for d in emptied.into_iter().rev() {
-        let mut d = d.as_path();
-        while d != dir && d.starts_with(dir) && fs::remove_dir(d).is_ok() {
-            match d.parent() {
-                Some(up) => d = up,
-                None => break,
+    // Après toutes les écritures : un échec ne perd aucune ressource.
+    let gone: Vec<_> = known.keys().filter(|rel| !wanted.contains_key(*rel)).cloned().collect();
+    for rel in gone {
+        let path = dir.join(&rel);
+        match fs::remove_file(&path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => known.remove(&rel),
+        };
+        // Un dossier vidé par un déplacement disparaît, sauf la racine.
+        for parent in path.ancestors().skip(1).take_while(|d| *d != dir) {
+            if fs::remove_dir(parent).is_err() {
+                break;
             }
         }
     }

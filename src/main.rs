@@ -245,7 +245,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("Projet récupéré · {destination}");
         return Ok(());
     }
-    let p = disk::load(&dir).map_err(|e| format!("{} · {e}", dir.display()))?;
+    let p = disk::open(&dir).map_err(|e| format!("{} · {e}", dir.display()))?;
     let moteur = project::Moteur::lire(&p)?;
     match command.as_deref() {
         Some("--release") | Some("--diagnostic") | Some("--scene") => {

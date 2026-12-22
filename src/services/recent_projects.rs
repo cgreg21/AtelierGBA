@@ -38,7 +38,7 @@ pub(crate) fn store(list: &[(PathBuf, u64)]) {
     if let Some(dir) = path.parent() {
         let _ = fs::create_dir_all(dir);
     }
-    let _ = fs::write(path, serde_json::to_vec_pretty(&v).unwrap_or_default());
+    let _ = crate::disk::replace(&path, &serde_json::to_vec_pretty(&v).unwrap_or_default());
 }
 
 /// Place le dossier en tête des projets récents.
